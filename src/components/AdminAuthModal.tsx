@@ -85,14 +85,10 @@ export function AdminAuthModal({
             />
             <div>
               <h2 id="admin-modal-title" className="text-lg font-semibold text-zinc-100">
-                {passkeyConfigured === false
-                  ? 'Configurar Chave Admin'
-                  : 'Painel Administrativo s4Tan'}
+                Painel Administrativo s4Tan
               </h2>
               <p className="text-xs text-zinc-400">
-                {passkeyConfigured === false
-                  ? 'Primeiro acesso: defina a chave mestre do painel.'
-                  : 'Insira a chave administrativa para gerenciar o bot.'}
+                Insira a chave administrativa para gerenciar o bot.
               </p>
             </div>
           </div>
@@ -116,9 +112,14 @@ export function AdminAuthModal({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
-            <label htmlFor="admin-key-input" className="block text-xs font-medium text-zinc-300">
-              {passkeyConfigured === false ? 'Nova Chave Admin (mín. 6 caracteres)' : 'Chave ADM'}
-            </label>
+            <div className="flex items-center justify-between text-xs">
+              <label htmlFor="admin-key-input" className="font-medium text-zinc-300">
+                Chave ADM
+              </label>
+              <span className="text-[11px] font-mono text-zinc-500">
+                Padrão: laladulol123A@
+              </span>
+            </div>
             <div className="relative">
               <Lock className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
@@ -127,7 +128,7 @@ export function AdminAuthModal({
                 autoFocus
                 value={passkey}
                 onChange={(e) => setPasskey(e.target.value)}
-                placeholder="Digite sua chave..."
+                placeholder="laladulol123A@"
                 className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-zinc-950 border border-zinc-800 focus:border-red-500 focus:outline-none font-mono text-sm text-zinc-100 placeholder:text-zinc-600"
               />
             </div>
@@ -135,17 +136,11 @@ export function AdminAuthModal({
 
           <button
             type="submit"
-            disabled={submitting || passkeyConfigured === null}
+            disabled={submitting}
             className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-60 text-white text-sm font-medium transition-colors cursor-pointer"
           >
             <KeyRound className="w-4 h-4" />
-            <span>
-              {submitting
-                ? 'Validando...'
-                : passkeyConfigured === false
-                  ? 'Salvar Chave e Entrar'
-                  : 'Entrar no Painel'}
-            </span>
+            <span>{submitting ? 'Validando...' : 'Entrar no Painel'}</span>
           </button>
         </form>
       </div>

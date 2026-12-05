@@ -1271,14 +1271,13 @@ export function AdminDashboard({
                   >
                     <div className="space-y-1">
                       <h3 className="text-lg font-semibold text-zinc-100">
-                        Credenciais do Bot &amp; OAuth2 (Discord)
+                        Credenciais do Bot &amp; Discord (100% pelo Painel)
                       </h3>
                       <p className="text-xs text-zinc-400 leading-relaxed">
-                        Configure aqui ou via variáveis/secrets no Cloudflare Worker (
-                        <code className="font-mono text-zinc-300">DISCORD_BOT_TOKEN</code>,{' '}
-                        <code className="font-mono text-zinc-300">DISCORD_CLIENT_ID</code>,{' '}
-                        <code className="font-mono text-zinc-300">DISCORD_CLIENT_SECRET</code>).
-                        Tokens salvos ficam armazenados apenas no servidor.
+                        Não é necessário configurar variáveis no Cloudflare ou .env! Cole o{' '}
+                        <strong className="text-zinc-200">Bot Token</strong> do Discord e clique em{' '}
+                        <strong className="text-zinc-200">Salvar e Conectar Bot</strong>. O Application ID (Client ID)
+                        e a Public Key são detectados e salvos automaticamente no banco de dados SQLite interno.
                       </p>
                     </div>
 
@@ -1571,6 +1570,42 @@ export function AdminDashboard({
                           ))}
                         </div>
                       )}
+                    </div>
+
+                    <div className="rounded-xl border border-red-900/60 bg-red-950/20 p-6 space-y-4">
+                      <div className="flex items-center gap-2 text-red-400 font-semibold text-sm">
+                        <AlertCircle className="w-4 h-4 shrink-0" />
+                        <span>Solução para o erro &quot;redirect_uri de OAuth2 inválido&quot;</span>
+                      </div>
+                      <p className="text-xs text-zinc-300 leading-relaxed">
+                        Se o Discord exibiu erro dizendo <strong className="text-red-300">redirect_uri de OAuth2 inválido</strong>, acesse o{' '}
+                        <a
+                          href="https://discord.com/developers/applications/1578796992849641492/oauth2"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-red-400 underline hover:text-red-300"
+                        >
+                          Discord Developer Portal → OAuth2 → Redirects
+                        </a>{' '}
+                        e adicione <strong>exatamente</strong> esta URL:
+                      </p>
+                      <div className="p-3 rounded-lg bg-zinc-950 border border-zinc-800 flex items-center justify-between gap-2">
+                        <code className="font-mono text-xs text-emerald-400 break-all select-all">
+                          {data.config.oauthCallbackUrl}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() => copyText(data.config.oauthCallbackUrl)}
+                          className="p-1.5 rounded-md border border-zinc-800 hover:bg-zinc-800 text-zinc-300 shrink-0 cursor-pointer"
+                          title="Copiar Redirect URI"
+                        >
+                          {copiedCode === data.config.oauthCallbackUrl ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-400" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      </div>
                     </div>
 
                     <div className="rounded-xl border border-zinc-800 bg-[#111114] p-6 space-y-4">

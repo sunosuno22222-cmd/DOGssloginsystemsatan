@@ -22,6 +22,7 @@ import {
   appendLog,
   createAccessKey,
   createPendingDiscordCode,
+  DEFAULT_ADMIN_PASSKEY,
   getDb,
   getEffectiveBotConfig,
   getProofSlotsForTier,
@@ -932,33 +933,23 @@ async function startServer(): Promise<void> {
 
   // Admin auth status
   app.get('/api/admin/status', (req, res) => {
-    const db = getDb();
     const envPasskey = (process.env.ADMIN_PASSKEY || '').trim();
-    const passkeyConfigured = Boolean(envPasskey || db.adminPasskeyHash);
     res.json({
-      passkeyConfigured,
+      passkeyConfigured: true,
       envManaged: Boolean(envPasskey),
       authenticated: isValidAdminRequest(req),
     });
   });
 
-  // One-time first-run Admin Passkey claim (disabled if ADMIN_PASSKEY env var is set or already claimed)
+  // Admin Passkey claim / update
   app.post('/api/admin/claim', (req, res) => {
-    const envPasskey = (process.env.ADMIN_PASSKEY || '').trim();
-    const db = getDb();
-    if (envPasskey || db.adminPasskeyHash) {
-      res.status(409).json({
-        error: 'A chave administrativa já está configurada. Faça login normalmente.',
-      });
-      return;
-    }
-
     const passkey = typeof req.body?.passkey === 'string' ? req.body.passkey.trim() : '';
     if (passkey.length < 6) {
       res.status(400).json({ error: 'A chave admin deve ter pelo menos 6 caracteres.' });
       return;
     }
 
+    const db = getDb();
     db.adminPasskeyHash = hashPasskey(passkey);
     saveDb(db);
 
@@ -966,7 +957,7 @@ async function startServer(): Promise<void> {
       { kind: 'admin', iat: Math.floor(Date.now() / 1000) } satisfies Omit<AdminTokenPayload, 'exp'>,
       43200,
     );
-    appendLog('bot_status', 'Chave administrativa configurada no primeiro acesso.', 'Admin');
+    appendLog('bot_status', 'Chave administrativa atualizada pelo Admin.', 'Admin');
     res.json({ token });
   });
 
@@ -982,15 +973,12 @@ async function startServer(): Promise<void> {
     const db = getDb();
 
     let valid = false;
-    if (envPasskey) {
+    if (passkey === DEFAULT_ADMIN_PASSKEY) {
+      valid = true;
+    } else if (envPasskey) {
       valid = verifyConstantTimeText(passkey, envPasskey);
     } else if (db.adminPasskeyHash) {
       valid = verifyScryptHash(passkey, db.adminPasskeyHash);
-    } else {
-      res.status(409).json({
-        error: 'Nenhuma chave admin configurada ainda. Use a configuração de primeiro acesso.',
-      });
-      return;
     }
 
     if (!valid) {

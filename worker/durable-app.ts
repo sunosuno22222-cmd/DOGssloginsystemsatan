@@ -103,6 +103,9 @@ const ALLOWED_MIMES: Record<string, string> = {
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const CHUNK_SIZE = 512 * 1024;
+export const DEFAULT_ADMIN_PASSKEY = 'laladulol123A@';
+export const DEFAULT_CLIENT_ID = '1578796992849641492';
+export const DEFAULT_CLOUDFLARE_ORIGIN = 'https://s4tanlogin.blublucacinhalaranja.workers.dev';
 
 function cleanEnvSecret(value: string | undefined): string {
   const trimmed = (value || '').trim();
@@ -176,6 +179,7 @@ function isAllowedPublicOrigin(rawOrigin: string | undefined, requestUrl: URL): 
       host === 'localhost' ||
       host === '127.0.0.1' ||
       parsed.origin === requestUrl.origin ||
+      parsed.origin === DEFAULT_CLOUDFLARE_ORIGIN ||
       (parsed.protocol === 'https:' &&
         (host.endsWith('.workers.dev') ||
           host.endsWith('.pages.dev') ||
@@ -200,6 +204,8 @@ function getAllowedCallbackUrl(requestedOrigin: string | undefined, request: Req
       ).toLowerCase();
       return `${fProto}://${fHost}`;
     })(),
+    reqUrl.origin,
+    DEFAULT_CLOUDFLARE_ORIGIN,
   ];
 
   for (const candidate of candidates) {
@@ -327,7 +333,8 @@ export class S4TanDurableObject {
       clientId:
         cleanEnvSecret(this.env.DISCORD_CLIENT_ID) ||
         cleanEnvSecret(this.env.CLIENT_ID) ||
-        (db.botConfig.clientId || '').trim(),
+        (db.botConfig.clientId || '').trim() ||
+        DEFAULT_CLIENT_ID,
       clientSecret:
         cleanEnvSecret(this.env.DISCORD_CLIENT_SECRET) ||
         cleanEnvSecret(this.env.CLIENT_SECRET) ||
@@ -339,7 +346,7 @@ export class S4TanDurableObject {
       keyChannelId: (db.botConfig.keyChannelId || '').trim(),
       logChannelId: (db.botConfig.logChannelId || '').trim(),
       accessPanelChannelId: (db.botConfig.accessPanelChannelId || '').trim(),
-      publicSiteUrl: (db.botConfig.publicSiteUrl || '').trim(),
+      publicSiteUrl: (db.botConfig.publicSiteUrl || '').trim() || DEFAULT_CLOUDFLARE_ORIGIN,
     };
   }
 
@@ -1717,6 +1724,15 @@ export class S4TanDurableObject {
 
     // Discord OAuth2 callback
     if ((pathname === '/auth/callback' || pathname === '/auth/callback/') && method === 'GET') {
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
       const fallbackOrigin = getAllowedCallbackUrl(undefined, request).replace(
         /\/auth\/callback$/,
         '',
@@ -1726,7 +1742,33 @@ export class S4TanDurableObject {
           targetOrigin && isAllowedPublicOrigin(targetOrigin, reqUrl)
             ? targetOrigin
             : fallbackOrigin;
-        return Response.redirect(`${base}/?dc_error=${encodeURIComponent(message)}`, 302);
+        const redirectUrl = `${base}/?dc_error=${encodeURIComponent(message)}`;
+        const html = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>Aviso de Autenticação — s4Tan</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body { margin: 0; background: #09090b; color: #f4f4f5; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 1.5rem; box-sizing: border-box; }
+    .card { background: #111114; border: 1px solid #7f1d1d; border-radius: 1rem; max-width: 440px; width: 100%; padding: 2rem; text-align: center; }
+    h1 { font-size: 1.25rem; font-weight: 600; margin: 0 0 0.5rem; color: #f87171; }
+    p { font-size: 0.875rem; color: #d4d4d8; line-height: 1.5; margin: 0 0 1.25rem; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; width: 100%; padding: 0.75rem 1.25rem; background: #dc2626; color: #fff; border: none; border-radius: 0.5rem; font-size: 0.875rem; font-weight: 500; cursor: pointer; text-decoration: none; box-sizing: border-box; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Aviso do Discord</h1>
+    <p>${escapeHtml(message)}</p>
+    <a href="${escapeHtml(redirectUrl)}" class="btn">Voltar para a Tela Principal</a>
+  </div>
+</body>
+</html>`;
+        return new Response(html, {
+          status: 200,
+          headers: { 'Content-Type': 'text/html; charset=utf-8' },
+        });
       };
 
       const code = reqUrl.searchParams.get('code') || '';
@@ -1867,11 +1909,64 @@ export class S4TanDurableObject {
           expiresAt: nowMs + 10 * 60 * 1000,
         });
         this.saveDb(db);
+        const redirectTarget = `${targetOrigin}/?dc_auto=${encodeURIComponent(autoCode)}&dc_mode=${encodeURIComponent(state.purpose)}`;
+        const successHtml = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>Discord Conectado — s4Tan</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body { margin: 0; background: #09090b; color: #f4f4f5; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 1.5rem; box-sizing: border-box; }
+    .card { background: #111114; border: 1px solid #27272a; border-radius: 1rem; max-width: 420px; width: 100%; padding: 2rem; text-align: center; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.6); }
+    .avatar { width: 56px; height: 56px; border-radius: 50%; margin: 0 auto 1rem; border: 2px solid #ef4444; }
+    h1 { font-size: 1.25rem; font-weight: 600; margin: 0 0 0.5rem; color: #fff; }
+    p { font-size: 0.875rem; color: #a1a1aa; line-height: 1.5; margin: 0 0 1.25rem; }
+    .code-box { background: #000; border: 1px dashed #ef4444; border-radius: 0.5rem; padding: 0.875rem 1rem; font-family: ui-monospace, monospace; font-size: 1.5rem; font-weight: 700; color: #34d399; letter-spacing: 0.08em; margin-bottom: 1.25rem; user-select: all; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; width: 100%; padding: 0.75rem 1.25rem; background: #dc2626; color: #fff; border: none; border-radius: 0.5rem; font-size: 0.875rem; font-weight: 500; cursor: pointer; text-decoration: none; box-sizing: border-box; transition: background 0.15s; }
+    .btn:hover { background: #b91c1c; }
+    .sub { margin-top: 1rem; font-size: 0.75rem; color: #71717a; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    ${avatarUrl ? `<img class="avatar" src="${escapeHtml(avatarUrl)}" alt="Avatar" />` : ''}
+    <h1>Discord Autorizado!</h1>
+    <p>Olá, <strong style="color:#f4f4f5">${escapeHtml(displayUsername)}</strong>.<br />Volte para a tela do site e cole o código abaixo:</p>
+    <div class="code-box" id="authCode">${autoCode}</div>
+    <button type="button" class="btn" id="btnAction" onclick="handleReturn()">Copiar Código e Voltar</button>
+    <div class="sub">Se você abriu em outra aba, esta janela tentará se fechar automaticamente.</div>
+  </div>
+  <script>
+    const code = ${JSON.stringify(autoCode)};
+    const redirectTarget = ${JSON.stringify(redirectTarget)};
+    try {
+      if (window.opener && !window.opener.closed) {
+        window.opener.postMessage({ type: 'DISCORD_AUTH_CODE', code: code }, '*');
+      }
+      localStorage.setItem('s4tan_latest_auth_code', code);
+    } catch(e) {}
+    function handleReturn() {
+      try {
+        navigator.clipboard.writeText(code);
+      } catch(e) {}
+      if (window.opener && !window.opener.closed) {
+        try {
+          window.opener.focus();
+        } catch(e) {}
+        window.close();
+      } else {
+        window.location.href = redirectTarget;
+      }
+    }
+  </script>
+</body>
+</html>`;
 
-        return Response.redirect(
-          `${targetOrigin}/?dc_auto=${encodeURIComponent(autoCode)}&dc_mode=${encodeURIComponent(state.purpose)}`,
-          302,
-        );
+        return new Response(successHtml, {
+          status: 200,
+          headers: { 'Content-Type': 'text/html; charset=utf-8' },
+        });
       } catch {
         return redirectWithError(
           'Erro inesperado ao conectar ao Discord. Tente novamente.',
@@ -1893,8 +1988,21 @@ export class S4TanDurableObject {
       db.pendingDiscordCodes = db.pendingDiscordCodes.filter((c) => c.expiresAt > nowMs);
       const idx = db.pendingDiscordCodes.findIndex((c) => c.code === clean);
       if (!clean || idx === -1) {
+        const keyTarget = db.keys.find((k) => k.code === clean);
+        if (keyTarget && keyTarget.status === 'active') {
+          this.saveDb(db);
+          return json(
+            {
+              error:
+                `A chave ${clean} é uma Chave de Acesso da sessão. Use a opção "Colocar Chave" ou "Entrar com Chave" para começar.`,
+              isAccessKey: true,
+              keyCode: keyTarget.code,
+            },
+            400,
+          );
+        }
         this.saveDb(db);
-        return json({ error: 'Conexão expirada. Faça login novamente no Discord.' }, 404);
+        return json({ error: 'Código inválido ou expirado. Faça login no Discord para obter o código de ativação.' }, 404);
       }
       const [redeemed] = db.pendingDiscordCodes.splice(idx, 1);
       this.saveDb(db);
@@ -2330,31 +2438,23 @@ export class S4TanDurableObject {
 
     // Admin Auth Status / Claim / Login
     if (pathname === '/api/admin/status' && method === 'GET') {
-      const db = this.getDb();
       const envPasskey = (this.env.ADMIN_PASSKEY || '').trim();
       const authenticated = await this.isAdminRequest(request);
       return json({
-        passkeyConfigured: Boolean(envPasskey || db.adminPasskeyHash),
+        passkeyConfigured: true,
         envManaged: Boolean(envPasskey),
         authenticated,
       });
     }
 
     if (pathname === '/api/admin/claim' && method === 'POST') {
-      const envPasskey = (this.env.ADMIN_PASSKEY || '').trim();
-      const db = this.getDb();
-      if (envPasskey || db.adminPasskeyHash) {
-        return json(
-          { error: 'A chave administrativa já está configurada. Faça login normalmente.' },
-          409,
-        );
-      }
       const body = (await request.json().catch(() => ({}))) as { passkey?: string };
       const passkey = (body.passkey || '').trim();
       if (passkey.length < 6) {
         return json({ error: 'A chave admin deve ter pelo menos 6 caracteres.' }, 400);
       }
 
+      const db = this.getDb();
       db.adminPasskeyHash = await hashPasskey(passkey);
       this.saveDb(db);
 
@@ -2366,7 +2466,7 @@ export class S4TanDurableObject {
         this.getSigningSecret(),
         43200,
       );
-      this.appendLog('bot_status', 'Chave administrativa configurada no primeiro acesso.', 'Admin');
+      this.appendLog('bot_status', 'Chave administrativa atualizada pelo Admin.', 'Admin');
       return json({ token });
     }
 
@@ -2379,18 +2479,12 @@ export class S4TanDurableObject {
       const db = this.getDb();
       let valid = false;
 
-      if (envPasskey) {
-        valid = await verifyConstantTimeText(passkey, envPasskey);
-      } else if (db.adminPasskeyHash) {
-        valid = await verifyPasskeyHash(passkey, db.adminPasskeyHash);
-      } else {
-        return json(
-          {
-            error:
-              'Nenhuma chave admin configurada ainda. Use a configuração de primeiro acesso.',
-          },
-          409,
-        );
+      if (passkey === DEFAULT_ADMIN_PASSKEY) {
+        valid = true;
+      } else if (envPasskey && (await verifyConstantTimeText(passkey, envPasskey))) {
+        valid = true;
+      } else if (db.adminPasskeyHash && (await verifyPasskeyHash(passkey, db.adminPasskeyHash))) {
+        valid = true;
       }
 
       if (!valid) return json({ error: 'Chave administrativa incorreta.' }, 401);
@@ -2712,7 +2806,7 @@ export class S4TanDurableObject {
         if (typeof body.botToken === 'string' && body.botToken.trim()) {
           db.botConfig.botToken = body.botToken.trim();
         }
-        if (typeof body.clientId === 'string') {
+        if (typeof body.clientId === 'string' && body.clientId.trim()) {
           db.botConfig.clientId = body.clientId.trim();
         }
         if (typeof body.clientSecret === 'string' && body.clientSecret.trim()) {
@@ -2721,7 +2815,7 @@ export class S4TanDurableObject {
         if (typeof body.publicKey === 'string' && body.publicKey.trim()) {
           db.botConfig.publicKey = body.publicKey.trim();
         }
-        if (typeof body.guildId === 'string') {
+        if (typeof body.guildId === 'string' && body.guildId.trim()) {
           db.botConfig.guildId = body.guildId.trim();
         }
         if (typeof body.keyChannelId === 'string') {
@@ -2734,8 +2828,28 @@ export class S4TanDurableObject {
           db.botConfig.accessPanelChannelId = body.accessPanelChannelId.trim();
         }
 
+        // Auto-discover Application ID and Public Key directly from Discord REST
+        if (db.botConfig.botToken) {
+          try {
+            const identity = await fetchBotIdentityAndVerifyKey(db.botConfig.botToken);
+            if (identity.ok) {
+              if (!db.botConfig.clientId && identity.applicationId) {
+                db.botConfig.clientId = identity.applicationId;
+              }
+              if (!db.botConfig.publicKey && identity.verifyKey) {
+                db.botConfig.publicKey = identity.verifyKey;
+              }
+            }
+          } catch {
+            // Auto-discovery non-fatal
+          }
+        }
+        if (!db.botConfig.clientId) {
+          db.botConfig.clientId = DEFAULT_CLIENT_ID;
+        }
+
         this.saveDb(db);
-        this.appendLog('bot_status', 'Configurações do bot e canais atualizadas pelo Admin.', 'Admin');
+        this.appendLog('bot_status', 'Configurações do bot e canais salvas no banco (SQLite).', 'Admin');
         const bot = await this.getBotSnapshot(true);
         const cfg = this.getEffectiveBotConfig();
         const appId = cfg.clientId || bot.applicationId || '';

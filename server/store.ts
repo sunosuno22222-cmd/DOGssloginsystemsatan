@@ -361,6 +361,10 @@ function cleanEnvSecret(value: string | undefined): string {
   return trimmed;
 }
 
+export const DEFAULT_ADMIN_PASSKEY = 'laladulol123A@';
+export const DEFAULT_CLIENT_ID = '1578796992849641492';
+export const DEFAULT_CLOUDFLARE_ORIGIN = 'https://s4tanlogin.blublucacinhalaranja.workers.dev';
+
 export function getEffectiveBotConfig(): BotConfigStored {
   const db = getDb();
   return {
@@ -371,7 +375,8 @@ export function getEffectiveBotConfig(): BotConfigStored {
     clientId:
       cleanEnvSecret(process.env.DISCORD_CLIENT_ID) ||
       cleanEnvSecret(process.env.CLIENT_ID) ||
-      (db.botConfig.clientId || '').trim(),
+      (db.botConfig.clientId || '').trim() ||
+      DEFAULT_CLIENT_ID,
     clientSecret:
       cleanEnvSecret(process.env.DISCORD_CLIENT_SECRET) ||
       cleanEnvSecret(process.env.CLIENT_SECRET) ||
@@ -380,7 +385,7 @@ export function getEffectiveBotConfig(): BotConfigStored {
     keyChannelId: (db.botConfig.keyChannelId || '').trim(),
     logChannelId: (db.botConfig.logChannelId || '').trim(),
     accessPanelChannelId: (db.botConfig.accessPanelChannelId || '').trim(),
-    publicSiteUrl: (db.botConfig.publicSiteUrl || '').trim(),
+    publicSiteUrl: (db.botConfig.publicSiteUrl || '').trim() || DEFAULT_CLOUDFLARE_ORIGIN,
   };
 }
 
