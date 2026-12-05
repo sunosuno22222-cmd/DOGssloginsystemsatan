@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ImageOff } from 'lucide-react';
+import { apiUrl } from '../lib/api';
 
 interface ProtectedImageProps {
   filename: string;
@@ -34,7 +35,7 @@ export function ProtectedImage({
       headers['x-session-token'] = sessionToken;
     }
 
-    fetch(`/api/proofs/${encodeURIComponent(filename)}`, { headers })
+    fetch(apiUrl(`/api/proofs/${encodeURIComponent(filename)}`), { headers })
       .then((res) => {
         if (!res.ok) throw new Error('Failed to load proof');
         return res.blob();

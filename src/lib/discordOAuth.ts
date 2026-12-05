@@ -1,4 +1,5 @@
 import type { CandidateSession, DiscordUserSummary } from '../types';
+import { apiFetchJson } from './api';
 
 export interface DiscordAuthActivation {
   discordToken: string;
@@ -26,12 +27,11 @@ export async function fetchDiscordAuthUrl(params: {
     headers['x-session-token'] = params.sessionToken;
   }
 
-  const res = await fetch(`/api/auth/discord/url?${qs.toString()}`, { headers });
-  const data = (await res.json()) as {
+  const { res, data } = await apiFetchJson<{
     url?: string;
     callbackUrl?: string;
     error?: string;
-  };
+  }>(`/api/auth/discord/url?${qs.toString()}`, { headers });
   if (!res.ok || !data.url) {
     throw new Error(data.error || 'Não foi possível iniciar o login com o Discord.');
   }
@@ -43,7 +43,15 @@ export async function redeemDiscordActivationCode(params: {
   sessionId?: string;
   sessionToken?: string;
 }): Promise<DiscordAuthActivation> {
-  const res = await fetch('/api/auth/discord/redeem-code', {
+  const { res, data } = await apiFetchJson<{
+    ok?: boolean;
+    purpose?: 'self_key' | 'session';
+    discordToken?: string;
+    clientToken?: string | null;
+    user?: DiscordUserSummary;
+    session?: CandidateSession | null;
+    error?: string;
+  }>('/api/auth/discord/redeem-code', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -52,15 +60,6 @@ export async function redeemDiscordActivationCode(params: {
       sessionToken: params.sessionToken,
     }),
   });
-  const data = (await res.json()) as {
-    ok?: boolean;
-    purpose?: 'self_key' | 'session';
-    discordToken?: string;
-    clientToken?: string | null;
-    user?: DiscordUserSummary;
-    session?: CandidateSession | null;
-    error?: string;
-  };
   if (!res.ok || !data.discordToken || !data.user) {
     throw new Error(data.error || 'Código inválido ou expirado.');
   }

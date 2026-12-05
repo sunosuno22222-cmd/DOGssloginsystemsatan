@@ -20,6 +20,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { apiFetchJson } from '../lib/api';
 import {
   formatStatusLabel,
   type AdminOverviewData,
@@ -73,20 +74,18 @@ export function AdminDashboard({
 
   const fetchOverview = useCallback(async () => {
     try {
-      const res = await fetch(
-        `/api/admin/overview?origin=${encodeURIComponent(window.location.origin)}`,
-        {
-          headers: { Authorization: `Bearer ${adminToken}` },
-        },
-      );
+      const { res, data: payload } = await apiFetchJson<
+        AdminOverviewData & { error?: string }
+      >(`/api/admin/overview?origin=${encodeURIComponent(window.location.origin)}`, {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
       if (res.status === 401) {
         onSessionExpired();
         return;
       }
       if (!res.ok) {
-        throw new Error('Falha ao carregar painel administrativo.');
+        throw new Error(payload.error || 'Falha ao carregar painel administrativo.');
       }
-      const payload = (await res.json()) as AdminOverviewData;
       setData(payload);
       if (payload.guilds.length > 0 && !selectedGuildDraft) {
         setSelectedGuildDraft(payload.config.guildId || payload.guilds[0].id);
@@ -152,7 +151,11 @@ export function AdminDashboard({
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch(`/api/admin/sessions/${sessionId}/${action}`, {
+      const { res, data: result } = await apiFetchJson<{
+        error?: string;
+        dmSent?: boolean;
+        dmError?: string | null;
+      }>(`/api/admin/sessions/${sessionId}/${action}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -164,11 +167,6 @@ export function AdminDashboard({
         onSessionExpired();
         return;
       }
-      const result = (await res.json()) as {
-        error?: string;
-        dmSent?: boolean;
-        dmError?: string | null;
-      };
       if (!res.ok) {
         throw new Error(result.error || 'Erro ao executar ação.');
       }
@@ -200,7 +198,10 @@ export function AdminDashboard({
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch('/api/admin/keys', {
+      const { res, data: result } = await apiFetchJson<{
+        keys?: Array<{ code: string }>;
+        error?: string;
+      }>('/api/admin/keys', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -212,7 +213,6 @@ export function AdminDashboard({
         onSessionExpired();
         return;
       }
-      const result = (await res.json()) as { keys?: Array<{ code: string }>; error?: string };
       if (!res.ok || !result.keys) {
         throw new Error(result.error || 'Falha ao gerar chave.');
       }
@@ -228,19 +228,26 @@ export function AdminDashboard({
 
   const handleRevokeKey = async (code: string) => {
     setActionBusy(true);
+    setError(null);
     try {
-      const res = await fetch(`/api/admin/keys/${encodeURIComponent(code)}/revoke`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${adminToken}` },
-      });
+      const { res, data: result } = await apiFetchJson<{ error?: string }>(
+        `/api/admin/keys/${encodeURIComponent(code)}/revoke`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${adminToken}` },
+        },
+      );
       if (res.status === 401) {
         onSessionExpired();
         return;
       }
-      if (res.ok) {
-        setNotice(`Chave ${code} revogada.`);
-        await fetchOverview();
+      if (!res.ok) {
+        throw new Error(result.error || 'Erro ao revogar chave.');
       }
+      setNotice(`Chave ${code} revogada.`);
+      await fetchOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao revogar chave.');
     } finally {
       setActionBusy(false);
     }
@@ -252,7 +259,11 @@ export function AdminDashboard({
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch('/api/admin/bot-config', {
+      const { res, data: result } = await apiFetchJson<{
+        ok?: boolean;
+        error?: string;
+        bot?: { status: string; botTag: string | null; lastError: string | null };
+      }>('/api/admin/bot-config', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -272,11 +283,6 @@ export function AdminDashboard({
         onSessionExpired();
         return;
       }
-      const result = (await res.json()) as {
-        ok?: boolean;
-        error?: string;
-        bot?: { status: string; botTag: string | null; lastError: string | null };
-      };
       if (!res.ok) {
         throw new Error(result.error || 'Erro ao salvar configurações.');
       }
@@ -302,22 +308,24 @@ export function AdminDashboard({
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch('/api/admin/bot-config', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${adminToken}`,
+      const { res, data: result } = await apiFetchJson<{ error?: string }>(
+        '/api/admin/bot-config',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminToken}`,
+          },
+          body: JSON.stringify({
+            logChannelId: logChannelInput,
+            accessPanelChannelId: accessPanelChannelInput,
+          }),
         },
-        body: JSON.stringify({
-          logChannelId: logChannelInput,
-          accessPanelChannelId: accessPanelChannelInput,
-        }),
-      });
+      );
       if (res.status === 401) {
         onSessionExpired();
         return;
       }
-      const result = (await res.json()) as { error?: string };
       if (!res.ok) {
         throw new Error(result.error || 'Erro ao salvar canais.');
       }
@@ -339,7 +347,11 @@ export function AdminDashboard({
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch('/api/admin/publish-access-panel', {
+      const { res, data: result } = await apiFetchJson<{
+        ok?: boolean;
+        emojisCount?: number;
+        error?: string;
+      }>('/api/admin/publish-access-panel', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -354,7 +366,6 @@ export function AdminDashboard({
         onSessionExpired();
         return;
       }
-      const result = (await res.json()) as { ok?: boolean; emojisCount?: number; error?: string };
       if (!res.ok) {
         throw new Error(result.error || 'Erro ao publicar painel de acesso.');
       }
@@ -378,7 +389,12 @@ export function AdminDashboard({
     setNotice(null);
     setError(null);
     try {
-      const res = await fetch('/api/admin/select-guild', {
+      const { res, data: result } = await apiFetchJson<{
+        ok?: boolean;
+        error?: string;
+        bot?: { guildName: string | null };
+        admins?: Array<{ id: string }>;
+      }>('/api/admin/select-guild', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -390,12 +406,6 @@ export function AdminDashboard({
         onSessionExpired();
         return;
       }
-      const result = (await res.json()) as {
-        ok?: boolean;
-        error?: string;
-        bot?: { guildName: string | null };
-        admins?: Array<{ id: string }>;
-      };
       if (!res.ok) {
         throw new Error(result.error || 'Não foi possível selecionar o servidor.');
       }
@@ -416,7 +426,10 @@ export function AdminDashboard({
     setNotice(null);
     setError(null);
     try {
-      const res = await fetch('/api/admin/bot-reconnect', {
+      const { res, data: result } = await apiFetchJson<{
+        error?: string;
+        bot?: { status: string; botTag: string | null; lastError: string | null };
+      }>('/api/admin/bot-reconnect', {
         method: 'POST',
         headers: { Authorization: `Bearer ${adminToken}` },
       });
@@ -424,15 +437,17 @@ export function AdminDashboard({
         onSessionExpired();
         return;
       }
-      const result = (await res.json()) as {
-        bot?: { status: string; botTag: string | null; lastError: string | null };
-      };
+      if (!res.ok) {
+        throw new Error(result.error || 'Falha ao reconectar bot.');
+      }
       if (result.bot?.status === 'online') {
         setNotice(`Bot reconectado: ${result.bot.botTag}`);
       } else {
         setError(result.bot?.lastError || 'Bot não configurado ou offline.');
       }
       await fetchOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Falha ao reconectar bot.');
     } finally {
       setActionBusy(false);
     }

@@ -9,6 +9,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { apiFetchJson } from '../lib/api';
 import type { DiscordAuthActivation } from '../lib/discordOAuth';
 import {
   formatStatusLabel,
@@ -76,11 +77,13 @@ export function SessionPortal({
 
     const interval = window.setInterval(async () => {
       try {
-        const res = await fetch(`/api/sessions/${activeSession.id}`, {
-          headers: { 'x-session-token': sessionToken },
-        });
-        if (res.ok) {
-          const data = (await res.json()) as { session: CandidateSession };
+        const { res, data } = await apiFetchJson<{ session: CandidateSession }>(
+          `/api/sessions/${activeSession.id}`,
+          {
+            headers: { 'x-session-token': sessionToken },
+          },
+        );
+        if (res.ok && data.session) {
           onSessionChange(data.session, sessionToken);
         }
       } catch {
@@ -102,16 +105,15 @@ export function SessionPortal({
 
     setOpening(true);
     try {
-      const res = await fetch('/api/sessions/open', {
+      const { res, data } = await apiFetchJson<{
+        session?: CandidateSession;
+        clientToken?: string;
+        error?: string;
+      }>('/api/sessions/open', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ keyCode: cleaned }),
       });
-      const data = (await res.json()) as {
-        session?: CandidateSession;
-        clientToken?: string;
-        error?: string;
-      };
       if (!res.ok || !data.session || !data.clientToken) {
         throw new Error(data.error || 'Não foi possível abrir a sessão.');
       }
@@ -121,7 +123,9 @@ export function SessionPortal({
 
       // If user already connected Discord on "Gerar Key", link it seamlessly
       if (preconnectedDiscord?.discordToken && !latestSession.discordUserId) {
-        const linkRes = await fetch(`/api/sessions/${latestSession.id}/connect-discord`, {
+        const { res: linkRes, data: linkedData } = await apiFetchJson<{
+          session?: CandidateSession;
+        }>(`/api/sessions/${latestSession.id}/connect-discord`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -129,8 +133,7 @@ export function SessionPortal({
           },
           body: JSON.stringify({ discordToken: preconnectedDiscord.discordToken }),
         });
-        if (linkRes.ok) {
-          const linkedData = (await linkRes.json()) as { session: CandidateSession };
+        if (linkRes.ok && linkedData.session) {
           latestSession = linkedData.session;
         }
       }
@@ -206,12 +209,14 @@ export function SessionPortal({
 
     setUploading(true);
     try {
-      const res = await fetch(`/api/sessions/${activeSession.id}/upload`, {
+      const { res, data } = await apiFetchJson<{
+        session?: CandidateSession;
+        error?: string;
+      }>(`/api/sessions/${activeSession.id}/upload`, {
         method: 'POST',
         headers: { 'x-session-token': sessionToken },
         body: formData,
       });
-      const data = (await res.json()) as { session?: CandidateSession; error?: string };
       if (!res.ok || !data.session) {
         throw new Error(data.error || 'Erro ao enviar imagens.');
       }
@@ -232,7 +237,10 @@ export function SessionPortal({
       return;
     }
     try {
-      const res = await fetch(`/api/sessions/${activeSession.id}/connect-discord`, {
+      const { res, data } = await apiFetchJson<{
+        session?: CandidateSession;
+        error?: string;
+      }>(`/api/sessions/${activeSession.id}/connect-discord`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -240,7 +248,6 @@ export function SessionPortal({
         },
         body: JSON.stringify({ discordToken: activation.discordToken }),
       });
-      const data = (await res.json()) as { session?: CandidateSession; error?: string };
       if (res.ok && data.session) {
         onSessionChange(data.session, sessionToken);
       }
@@ -253,13 +260,17 @@ export function SessionPortal({
     if (!activeSession || !sessionToken) return;
     setRefreshing(true);
     try {
-      const res = await fetch(`/api/sessions/${activeSession.id}`, {
-        headers: { 'x-session-token': sessionToken },
-      });
-      if (res.ok) {
-        const data = (await res.json()) as { session: CandidateSession };
+      const { res, data } = await apiFetchJson<{ session: CandidateSession }>(
+        `/api/sessions/${activeSession.id}`,
+        {
+          headers: { 'x-session-token': sessionToken },
+        },
+      );
+      if (res.ok && data.session) {
         onSessionChange(data.session, sessionToken);
       }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao atualizar sessão.');
     } finally {
       setRefreshing(false);
     }

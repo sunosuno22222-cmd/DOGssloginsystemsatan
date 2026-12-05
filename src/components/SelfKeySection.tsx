@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AlertCircle, ArrowRight, Check, Copy, KeyRound } from 'lucide-react';
+import { apiFetchJson } from '../lib/api';
 import type { DiscordAuthActivation } from '../lib/discordOAuth';
 import type { DiscordUserSummary } from '../types';
 import { DiscordLoginStep } from './DiscordLoginStep';
@@ -28,15 +29,14 @@ export function SelfKeySection({
     setError(null);
     setGenerating(true);
     try {
-      const res = await fetch('/api/keys/self-generate', {
+      const { res, data } = await apiFetchJson<{
+        key?: string;
+        error?: string;
+      }>('/api/keys/self-generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ discordToken: connectedDiscord.discordToken }),
       });
-      const data = (await res.json()) as {
-        key?: string;
-        error?: string;
-      };
       if (!res.ok || !data.key) {
         throw new Error(data.error || 'Falha ao gerar chave.');
       }

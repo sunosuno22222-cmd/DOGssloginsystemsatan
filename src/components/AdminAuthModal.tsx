@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AlertCircle, KeyRound, Lock, X } from 'lucide-react';
+import { apiFetchJson } from '../lib/api';
 
 interface AdminAuthModalProps {
   open: boolean;
@@ -21,13 +22,18 @@ export function AdminAuthModal({
     if (!open) return;
     setError(null);
     setPasskey('');
-    fetch('/api/admin/status')
-      .then((res) => res.json())
-      .then((data: { passkeyConfigured?: boolean }) => {
+    void apiFetchJson<{ passkeyConfigured?: boolean; error?: string }>('/api/admin/status')
+      .then(({ res, data }) => {
+        if (!res.ok) {
+          throw new Error(data.error || 'Falha ao consultar status do servidor.');
+        }
         setPasskeyConfigured(Boolean(data.passkeyConfigured));
       })
-      .catch(() => {
+      .catch((err) => {
         setPasskeyConfigured(true);
+        if (err instanceof Error && err.message) {
+          setError(err.message);
+        }
       });
   }, [open]);
 
@@ -44,12 +50,11 @@ export function AdminAuthModal({
     setSubmitting(true);
     try {
       const endpoint = passkeyConfigured ? '/api/admin/login' : '/api/admin/claim';
-      const res = await fetch(endpoint, {
+      const { res, data } = await apiFetchJson<{ token?: string; error?: string }>(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ passkey: passkey.trim() }),
       });
-      const data = (await res.json()) as { token?: string; error?: string };
       if (!res.ok || !data.token) {
         throw new Error(data.error || 'Chave inválida.');
       }

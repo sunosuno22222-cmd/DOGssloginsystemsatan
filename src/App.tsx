@@ -6,6 +6,7 @@ import { LandingGuide } from './components/LandingGuide';
 import { SelfKeySection } from './components/SelfKeySection';
 import { SessionPortal } from './components/SessionPortal';
 import { StatusLookup } from './components/StatusLookup';
+import { apiFetchJson } from './lib/api';
 import {
   redeemDiscordActivationCode,
   type DiscordAuthActivation,
@@ -116,22 +117,23 @@ export default function App() {
   };
 
   const handleOpenKeyDirectly = async (keyCode: string) => {
-    const res = await fetch('/api/sessions/open', {
+    const { res, data } = await apiFetchJson<{
+      session?: CandidateSession;
+      clientToken?: string;
+      error?: string;
+    }>('/api/sessions/open', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ keyCode }),
     });
-    const data = (await res.json()) as {
-      session?: CandidateSession;
-      clientToken?: string;
-      error?: string;
-    };
     if (!res.ok || !data.session || !data.clientToken) {
       throw new Error(data.error || 'Chave inválida.');
     }
     let latestSession = data.session;
     if (connectedDiscord?.discordToken && !latestSession.discordUserId) {
-      const linkRes = await fetch(`/api/sessions/${latestSession.id}/connect-discord`, {
+      const { res: linkRes, data: linked } = await apiFetchJson<{
+        session?: CandidateSession;
+      }>(`/api/sessions/${latestSession.id}/connect-discord`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -139,8 +141,7 @@ export default function App() {
         },
         body: JSON.stringify({ discordToken: connectedDiscord.discordToken }),
       });
-      if (linkRes.ok) {
-        const linked = (await linkRes.json()) as { session: CandidateSession };
+      if (linkRes.ok && linked.session) {
         latestSession = linked.session;
       }
     }
@@ -157,18 +158,19 @@ export default function App() {
     setPrefillKey(keyCode);
     setConnectedDiscord(discordConn);
     try {
-      const res = await fetch('/api/sessions/open', {
+      const { res, data } = await apiFetchJson<{
+        session?: CandidateSession;
+        clientToken?: string;
+      }>('/api/sessions/open', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ keyCode }),
       });
-      const data = (await res.json()) as {
-        session?: CandidateSession;
-        clientToken?: string;
-      };
       if (res.ok && data.session && data.clientToken) {
         let latestSession = data.session;
-        const linkRes = await fetch(`/api/sessions/${latestSession.id}/connect-discord`, {
+        const { res: linkRes, data: linked } = await apiFetchJson<{
+          session?: CandidateSession;
+        }>(`/api/sessions/${latestSession.id}/connect-discord`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -176,8 +178,7 @@ export default function App() {
           },
           body: JSON.stringify({ discordToken: discordConn.discordToken }),
         });
-        if (linkRes.ok) {
-          const linked = (await linkRes.json()) as { session: CandidateSession };
+        if (linkRes.ok && linked.session) {
           latestSession = linked.session;
         }
         setActiveSession(latestSession);

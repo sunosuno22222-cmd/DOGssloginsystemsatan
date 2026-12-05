@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AlertCircle, Search } from 'lucide-react';
+import { apiFetchJson } from '../lib/api';
 import { formatStatusLabel, type SessionStatus } from '../types';
 
 interface LookupResult {
@@ -35,12 +36,14 @@ export function StatusLookup() {
 
     setLoading(true);
     try {
-      const res = await fetch('/api/sessions/status-lookup', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: query.trim() }),
-      });
-      const data = (await res.json()) as { session?: LookupResult; error?: string };
+      const { res, data } = await apiFetchJson<{ session?: LookupResult; error?: string }>(
+        '/api/sessions/status-lookup',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query: query.trim() }),
+        },
+      );
       if (!res.ok || !data.session) {
         throw new Error(data.error || 'Sessão não encontrada.');
       }

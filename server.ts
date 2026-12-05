@@ -51,6 +51,7 @@ interface OAuthStatePayload {
   purpose: 'self_key' | 'session';
   sessionId: string | null;
   redirectUri: string;
+  returnOrigin?: string;
   nonce: string;
   exp: number;
 }
@@ -63,39 +64,71 @@ interface DiscordProofTokenPayload {
   exp: number;
 }
 
-function getAllowedCallbackUrl(requestedOrigin?: string, reqHost?: string): string {
+function isAllowedPublicOrigin(rawOrigin: string | undefined, req?: Request): boolean {
+  if (!rawOrigin) return false;
   const envUrl = (process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || '').trim();
   const isEnvValid =
     Boolean(envUrl) &&
     !envUrl.includes('MY_APP_URL') &&
     (envUrl.startsWith('https://') || envUrl.startsWith('http://localhost'));
 
-  if (requestedOrigin) {
-    try {
-      const parsed = new URL(requestedOrigin);
-      const host = parsed.hostname.toLowerCase();
-      const matchesReqHost =
-        Boolean(reqHost) && parsed.host.toLowerCase() === reqHost!.toLowerCase();
-      const allowedHost =
-        host === 'localhost' ||
-        host === '127.0.0.1' ||
-        host.endsWith('.run.app') ||
-        host.endsWith('.onrender.com') ||
-        (parsed.protocol === 'https:' && matchesReqHost) ||
-        (isEnvValid && parsed.origin === new URL(envUrl).origin);
+  try {
+    const parsed = new URL(rawOrigin);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return false;
+    }
+    const host = parsed.hostname.toLowerCase();
+    const reqHost = req?.get('host')?.toLowerCase();
+    const forwardedHost = req?.get('x-forwarded-host')?.split(',')[0]?.trim().toLowerCase();
+    const matchesReqHost =
+      (Boolean(reqHost) && parsed.host.toLowerCase() === reqHost) ||
+      (Boolean(forwardedHost) && parsed.host.toLowerCase() === forwardedHost);
 
-      if (allowedHost && (parsed.protocol === 'https:' || parsed.protocol === 'http:')) {
-        return `${parsed.origin}/auth/callback`;
-      }
-    } catch {
-      // Ignore invalid requestedOrigin
+    return (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      (parsed.protocol === 'https:' &&
+        (host.endsWith('.run.app') ||
+          host.endsWith('.onrender.com') ||
+          host.endsWith('.workers.dev') ||
+          host.endsWith('.pages.dev') ||
+          matchesReqHost)) ||
+      (isEnvValid && parsed.origin === new URL(envUrl).origin)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function getAllowedCallbackUrl(requestedOrigin?: string, req?: Request): string {
+  const candidates = [
+    requestedOrigin,
+    req?.get('x-public-origin'),
+    (() => {
+      const fHost = req?.get('x-forwarded-host')?.split(',')[0]?.trim();
+      if (!fHost) return undefined;
+      const fProto = (req?.get('x-forwarded-proto')?.split(',')[0]?.trim() || 'https').toLowerCase();
+      return `${fProto}://${fHost}`;
+    })(),
+  ];
+
+  for (const candidate of candidates) {
+    if (candidate && isAllowedPublicOrigin(candidate, req)) {
+      return `${new URL(candidate).origin}/auth/callback`;
     }
   }
+
+  const envUrl = (process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || '').trim();
+  const isEnvValid =
+    Boolean(envUrl) &&
+    !envUrl.includes('MY_APP_URL') &&
+    (envUrl.startsWith('https://') || envUrl.startsWith('http://localhost'));
 
   if (isEnvValid) {
     return `${envUrl.replace(/\/+$/, '')}/auth/callback`;
   }
 
+  const reqHost = req?.get('host');
   if (reqHost && !reqHost.startsWith('localhost') && !reqHost.startsWith('127.0.0.1')) {
     return `https://${reqHost}/auth/callback`;
   }
@@ -184,6 +217,26 @@ const uploadMiddleware = multer({
 async function startServer(): Promise<void> {
   const app = express();
   app.set('trust proxy', 1);
+
+  // Allow cross-origin requests from Cloudflare Workers (.workers.dev/.pages.dev) and Render origins
+  app.use((req, res, next) => {
+    const reqOrigin = req.get('origin');
+    if (reqOrigin && isAllowedPublicOrigin(reqOrigin, req)) {
+      res.setHeader('Access-Control-Allow-Origin', reqOrigin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader(
+        'Access-Control-Allow-Headers',
+        'Content-Type, Authorization, x-session-token',
+      );
+      if (req.method === 'OPTIONS') {
+        res.status(204).end();
+        return;
+      }
+    }
+    next();
+  });
+
   app.use(express.json({ limit: '1mb' }));
 
   // Public health check
@@ -233,13 +286,19 @@ async function startServer(): Promise<void> {
       }
     }
 
-    const redirectUri = getAllowedCallbackUrl(requestedOrigin, req.get('host'));
+    const redirectUri = getAllowedCallbackUrl(requestedOrigin, req);
+    const returnOrigin =
+      requestedOrigin && isAllowedPublicOrigin(requestedOrigin, req)
+        ? new URL(requestedOrigin).origin
+        : new URL(redirectUri).origin;
+
     const state = signPayload(
       {
         kind: 'oauth_state',
         purpose,
         sessionId,
         redirectUri,
+        returnOrigin,
         nonce: crypto.randomBytes(12).toString('hex'),
       } satisfies Omit<OAuthStatePayload, 'exp'>,
       600,
@@ -262,28 +321,34 @@ async function startServer(): Promise<void> {
 
   // Discord OAuth2 callback handler: direct redirect straight back into main app
   const handleOAuthCallback = async (req: Request, res: Response) => {
-    const redirectWithError = (message: string) => {
-      res.redirect(302, `/?dc_error=${encodeURIComponent(message)}`);
+    const fallbackOrigin = getAllowedCallbackUrl(undefined, req).replace(/\/auth\/callback$/, '');
+    const redirectWithError = (message: string, targetOrigin?: string) => {
+      const base =
+        targetOrigin && isAllowedPublicOrigin(targetOrigin, req) ? targetOrigin : fallbackOrigin;
+      res.redirect(302, `${base}/?dc_error=${encodeURIComponent(message)}`);
     };
 
     const code = typeof req.query.code === 'string' ? req.query.code : '';
     const stateRaw = typeof req.query.state === 'string' ? req.query.state : '';
     const oauthError = typeof req.query.error === 'string' ? req.query.error : '';
+    const state = verifySignedPayload<OAuthStatePayload>(stateRaw);
+    const targetOrigin =
+      state?.returnOrigin ||
+      (state?.redirectUri ? new URL(state.redirectUri).origin : fallbackOrigin);
 
     if (oauthError) {
-      redirectWithError('Autorização cancelada no Discord. Tente novamente.');
+      redirectWithError('Autorização cancelada no Discord. Tente novamente.', targetOrigin);
       return;
     }
 
-    const state = verifySignedPayload<OAuthStatePayload>(stateRaw);
     if (!code || !state || state.kind !== 'oauth_state') {
-      redirectWithError('Sessão de login expirada. Tente conectar o Discord novamente.');
+      redirectWithError('Sessão de login expirada. Tente conectar o Discord novamente.', targetOrigin);
       return;
     }
 
     const cfg = getEffectiveBotConfig();
     if (!cfg.clientId || !cfg.clientSecret) {
-      redirectWithError('Client ID ou Client Secret não configurados no servidor.');
+      redirectWithError('Client ID ou Client Secret não configurados no servidor.', targetOrigin);
       return;
     }
 
@@ -305,13 +370,14 @@ async function startServer(): Promise<void> {
       if (!tokenResp.ok) {
         redirectWithError(
           'Erro ao validar login com o Discord. Verifique se o Redirect URI está cadastrado no Discord Developer Portal.',
+          targetOrigin,
         );
         return;
       }
 
       const tokenData = (await tokenResp.json()) as { access_token?: string };
       if (!tokenData.access_token) {
-        redirectWithError('Resposta inválida do Discord.');
+        redirectWithError('Resposta inválida do Discord.', targetOrigin);
         return;
       }
 
@@ -320,7 +386,7 @@ async function startServer(): Promise<void> {
       });
 
       if (!userResp.ok) {
-        redirectWithError('Não foi possível carregar seu perfil do Discord.');
+        redirectWithError('Não foi possível carregar seu perfil do Discord.', targetOrigin);
         return;
       }
 
@@ -393,10 +459,10 @@ async function startServer(): Promise<void> {
 
       res.redirect(
         302,
-        `/?dc_auto=${encodeURIComponent(autoCode)}&dc_mode=${encodeURIComponent(state.purpose)}`,
+        `${targetOrigin}/?dc_auto=${encodeURIComponent(autoCode)}&dc_mode=${encodeURIComponent(state.purpose)}`,
       );
     } catch {
-      redirectWithError('Erro inesperado ao conectar ao Discord. Tente novamente.');
+      redirectWithError('Erro inesperado ao conectar ao Discord. Tente novamente.', targetOrigin);
     }
   };
 
@@ -973,7 +1039,7 @@ async function startServer(): Promise<void> {
         keyChannelId: cfg.keyChannelId,
         logChannelId: cfg.logChannelId,
         accessPanelChannelId: cfg.accessPanelChannelId,
-        oauthCallbackUrl: getAllowedCallbackUrl(requestedOrigin, req.get('host')),
+        oauthCallbackUrl: getAllowedCallbackUrl(requestedOrigin, req),
         envOverrides: {
           botToken: Boolean(process.env.DISCORD_BOT_TOKEN || process.env.BOT_TOKEN),
           clientId: Boolean(process.env.DISCORD_CLIENT_ID || process.env.CLIENT_ID),
@@ -1035,13 +1101,14 @@ async function startServer(): Promise<void> {
       return;
     }
 
+    const requestedOrigin = typeof req.body?.origin === 'string' ? req.body.origin : undefined;
+    const callbackUrl = getAllowedCallbackUrl(requestedOrigin, req);
+    const publicSiteUrl = callbackUrl.replace(/\/auth\/callback$/, '');
+
     const db = getDb();
     db.botConfig.accessPanelChannelId = channelId;
+    db.botConfig.publicSiteUrl = publicSiteUrl;
     saveDb(db);
-
-    const requestedOrigin = typeof req.body?.origin === 'string' ? req.body.origin : undefined;
-    const callbackUrl = getAllowedCallbackUrl(requestedOrigin, req.get('host'));
-    const publicSiteUrl = callbackUrl.replace(/\/auth\/callback$/, '');
 
     const result = await publishAccessPanel(channelId, publicSiteUrl);
     if (!result.ok) {
@@ -1229,6 +1296,11 @@ async function startServer(): Promise<void> {
   app.post('/api/admin/bot-reconnect', requireAdmin, async (_req, res) => {
     const bot = await startOrRestartBot();
     res.json({ ok: true, bot });
+  });
+
+  // Never return SPA HTML for unknown /api/* routes
+  app.all('/api/*', (_req, res) => {
+    res.status(404).json({ error: 'Rota da API não encontrada.' });
   });
 
   // Vite middleware (dev) or static dist serving (production / Render)

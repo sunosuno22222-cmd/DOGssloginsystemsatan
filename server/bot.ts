@@ -918,7 +918,13 @@ export async function startOrRestartBot(): Promise<BotStateSnapshot> {
         );
         await interaction.message.edit({ components: [updatedRow] }).catch(() => null);
 
-        const rawSiteUrl = (process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || '').trim();
+        const currentCfg = getEffectiveBotConfig();
+        const rawSiteUrl = (
+          currentCfg.publicSiteUrl ||
+          process.env.APP_URL ||
+          process.env.RENDER_EXTERNAL_URL ||
+          ''
+        ).trim();
         const validSiteUrl =
           rawSiteUrl && !rawSiteUrl.includes('MY_APP_URL') && rawSiteUrl.startsWith('http')
             ? rawSiteUrl.replace(/\/+$/, '')
@@ -1270,11 +1276,13 @@ export async function sendApprovalDm(
 
   try {
     const user = await activeClient.users.fetch(session.discordUserId);
+    const proofSummary =
+      session.tier === 'vip' ? '2 BW corte + 4 plaquinhas' : '1 BW + 4 plaquinhas';
     const embed = new EmbedBuilder()
       .setColor(0xdc2626)
-      .setTitle('Entrada Aprovada — s4Tan')
+      .setTitle(session.tier === 'vip' ? 'Entrada VIP Aprovada — s4Tan' : 'Entrada Aprovada — s4Tan')
       .setDescription(
-        `Sua verificação (BW + 4 plaquinhas) foi aprovada pela administração.\n\nClique no botão **Pegar Link** abaixo para gerar seu convite único de entrada.\n\n**Aviso Anti-Leak:** O convite é excluído automaticamente após sua entrada. Se mais de uma pessoa entrar pelo link, todos os envolvidos são banidos.`,
+        `Sua verificação (${proofSummary}) foi aprovada pela administração.\n\nClique no botão **Pegar Link** abaixo para gerar seu convite único de entrada.\n\n**Aviso Anti-Leak:** O convite é excluído automaticamente após sua entrada. Se mais de uma pessoa entrar pelo link, todos os envolvidos são banidos.`,
       )
       .setFooter({ text: `Chave: ${session.keyCode}` })
       .setTimestamp();

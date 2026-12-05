@@ -101,6 +101,7 @@ export interface BotConfigStored {
   keyChannelId: string;
   logChannelId: string;
   accessPanelChannelId: string;
+  publicSiteUrl?: string;
 }
 
 export interface TicketChannelRecord {
@@ -231,6 +232,7 @@ function createInitialDb(): DatabaseSchema {
       keyChannelId: '',
       logChannelId: '',
       accessPanelChannelId: '',
+      publicSiteUrl: '',
     },
     adminPasskeyHash: null,
     pendingDiscordCodes: [],
@@ -378,6 +380,7 @@ export function getEffectiveBotConfig(): BotConfigStored {
     keyChannelId: (db.botConfig.keyChannelId || '').trim(),
     logChannelId: (db.botConfig.logChannelId || '').trim(),
     accessPanelChannelId: (db.botConfig.accessPanelChannelId || '').trim(),
+    publicSiteUrl: (db.botConfig.publicSiteUrl || '').trim(),
   };
 }
 

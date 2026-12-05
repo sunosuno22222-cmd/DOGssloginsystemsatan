@@ -8,6 +8,7 @@ import {
   KeyRound,
   Sparkles,
 } from 'lucide-react';
+import { apiFetchJson } from '../lib/api';
 import type { DiscordAuthActivation } from '../lib/discordOAuth';
 import type { DiscordUserSummary } from '../types';
 import { DiscordLoginStep } from './DiscordLoginStep';
@@ -68,12 +69,14 @@ export function LandingGuide({
     setError(null);
     setGenerating(true);
     try {
-      const res = await fetch('/api/keys/self-generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ discordToken: connectedDiscord.discordToken }),
-      });
-      const data = (await res.json()) as { key?: string; error?: string };
+      const { res, data } = await apiFetchJson<{ key?: string; error?: string }>(
+        '/api/keys/self-generate',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ discordToken: connectedDiscord.discordToken }),
+        },
+      );
       if (!res.ok || !data.key) {
         throw new Error(data.error || 'Não foi possível criar a chave.');
       }
