@@ -1,11 +1,7 @@
-interface WorkerAssetsBinding {
-  fetch(request: Request): Promise<Response>;
-}
+import { S4TanDurableObject } from './worker/durable-app.ts';
+import type { ScheduledController, WorkerEnv, WorkerExecutionContext } from './worker/types.ts';
 
-interface WorkerEnv {
-  ASSETS: WorkerAssetsBinding;
-  RENDER_BACKEND_URL?: string;
-}
+export { S4TanDurableObject };
 
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
@@ -13,23 +9,15 @@ export default {
     const isApi = url.pathname.startsWith('/api/');
     const isOAuthCallback =
       url.pathname === '/auth/callback' || url.pathname === '/auth/callback/';
+    const isInteractions =
+      url.pathname === '/interactions' || url.pathname === '/interactions/';
 
-    if (isApi || isOAuthCallback) {
-      let backendRaw = (env.RENDER_BACKEND_URL || '').trim().replace(/\/+$/, '');
-      if (backendRaw && !/^https?:\/\//i.test(backendRaw)) {
-        backendRaw = `https://${backendRaw}`;
-      }
-      if (!backendRaw) {
-        if (isOAuthCallback) {
-          return Response.redirect(
-            `${url.origin}/?dc_error=${encodeURIComponent('Backend do Render não conectado no Cloudflare (defina RENDER_BACKEND_URL).')}`,
-            302,
-          );
-        }
+    if (isApi || isOAuthCallback || isInteractions) {
+      if (!env.S4TAN_DO) {
         return new Response(
           JSON.stringify({
             error:
-              'Backend do Render não conectado no Cloudflare Worker. Defina RENDER_BACKEND_URL nas variáveis do Cloudflare Worker com o link do seu Web Service no Render (ex: https://s4tan-login.onrender.com).',
+              'Durable Object S4TAN_DO não configurado no Worker. Verifique o wrangler.jsonc e faça redeploy no Cloudflare.',
           }),
           {
             status: 503,
@@ -38,45 +26,26 @@ export default {
         );
       }
 
-      const targetUrl = `${backendRaw}${url.pathname}${url.search}`;
-      const headers = new Headers(request.headers);
-      headers.delete('host');
-      headers.set('x-forwarded-host', url.host);
-      headers.set('x-forwarded-proto', url.protocol.replace(':', ''));
-      headers.set('x-public-origin', url.origin);
-
-      const init: RequestInit = {
-        method: request.method,
-        headers,
-        redirect: 'manual',
-      };
-
-      if (request.method !== 'GET' && request.method !== 'HEAD') {
-        init.body = request.body;
-      }
-
-      try {
-        return await fetch(targetUrl, init);
-      } catch {
-        if (isOAuthCallback) {
-          return Response.redirect(
-            `${url.origin}/?dc_error=${encodeURIComponent('Falha ao conectar ao backend no Render. Verifique RENDER_BACKEND_URL.')}`,
-            302,
-          );
-        }
-        return new Response(
-          JSON.stringify({
-            error:
-              'Não foi possível conectar ao servidor Node no Render (RENDER_BACKEND_URL). Verifique se o Web Service no Render está online.',
-          }),
-          {
-            status: 502,
-            headers: { 'Content-Type': 'application/json; charset=utf-8' },
-          },
-        );
-      }
+      const id = env.S4TAN_DO.idFromName('s4tan-primary');
+      const stub = env.S4TAN_DO.get(id);
+      return stub.fetch(request);
     }
 
     return env.ASSETS.fetch(request);
+  },
+
+  async scheduled(
+    _controller: ScheduledController,
+    env: WorkerEnv,
+    ctx: WorkerExecutionContext,
+  ): Promise<void> {
+    if (!env.S4TAN_DO) return;
+    const id = env.S4TAN_DO.idFromName('s4tan-primary');
+    const stub = env.S4TAN_DO.get(id);
+    ctx.waitUntil(
+      stub.fetch('https://s4tan.internal/api/internal/cron', {
+        method: 'POST',
+      }),
+    );
   },
 };

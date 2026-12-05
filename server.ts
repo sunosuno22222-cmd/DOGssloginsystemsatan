@@ -259,7 +259,7 @@ async function startServer(): Promise<void> {
     if (!cfg.clientId || !cfg.clientSecret) {
       res.status(400).json({
         error:
-          'Discord OAuth2 não configurado. O administrador precisa definir Client ID e Client Secret no painel ADM ou nas variáveis do Render.',
+          'Discord OAuth2 não configurado. O administrador precisa definir Client ID e Client Secret no painel ADM ou nas variáveis do ambiente.',
       });
       return;
     }

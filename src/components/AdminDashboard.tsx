@@ -585,7 +585,7 @@ export function AdminDashboard({
                 : tab === 'keys'
                   ? 'Chaves de Acesso'
                   : tab === 'bot'
-                    ? 'Configuração Bot & Render'
+                    ? 'Configuração Bot & Cloudflare'
                     : 'Logs de Segurança'}
             </span>
           </div>
@@ -1274,7 +1274,7 @@ export function AdminDashboard({
                         Credenciais do Bot &amp; OAuth2 (Discord)
                       </h3>
                       <p className="text-xs text-zinc-400 leading-relaxed">
-                        Configure aqui ou via variáveis de ambiente no Render (
+                        Configure aqui ou via variáveis/secrets no Cloudflare Worker (
                         <code className="font-mono text-zinc-300">DISCORD_BOT_TOKEN</code>,{' '}
                         <code className="font-mono text-zinc-300">DISCORD_CLIENT_ID</code>,{' '}
                         <code className="font-mono text-zinc-300">DISCORD_CLIENT_SECRET</code>).
@@ -1575,54 +1575,83 @@ export function AdminDashboard({
 
                     <div className="rounded-xl border border-zinc-800 bg-[#111114] p-6 space-y-4">
                       <h4 className="text-sm font-semibold text-zinc-100">
-                        Redirect URI para Discord OAuth2
+                        URLs para Discord Developer Portal
                       </h4>
-                      <p className="text-xs text-zinc-400 leading-relaxed">
-                        Adicione exatamente esta URL em{' '}
-                        <strong className="text-zinc-200">
-                          Discord Developer Portal → OAuth2 → Redirects
-                        </strong>
-                        :
-                      </p>
+                      <div className="space-y-3">
+                        <div className="space-y-1.5">
+                          <p className="text-xs text-zinc-400 leading-relaxed">
+                            1. Em <strong className="text-zinc-200">OAuth2 → Redirects</strong>:
+                          </p>
+                          <div className="p-3 rounded-lg bg-zinc-950 border border-zinc-800 flex items-center justify-between gap-2">
+                            <code className="font-mono text-xs text-zinc-200 break-all">
+                              {data.config.oauthCallbackUrl}
+                            </code>
+                            <button
+                              type="button"
+                              onClick={() => copyText(data.config.oauthCallbackUrl)}
+                              className="p-1.5 rounded-md border border-zinc-800 hover:bg-zinc-800 text-zinc-300 shrink-0 cursor-pointer"
+                            >
+                              {copiedCode === data.config.oauthCallbackUrl ? (
+                                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          </div>
+                        </div>
 
-                      <div className="p-3 rounded-lg bg-zinc-950 border border-zinc-800 flex items-center justify-between gap-2">
-                        <code className="font-mono text-xs text-zinc-200 break-all">
-                          {data.config.oauthCallbackUrl}
-                        </code>
-                        <button
-                          type="button"
-                          onClick={() => copyText(data.config.oauthCallbackUrl)}
-                          className="p-1.5 rounded-md border border-zinc-800 hover:bg-zinc-800 text-zinc-300 shrink-0 cursor-pointer"
-                        >
-                          {copiedCode === data.config.oauthCallbackUrl ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-400" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
-                          )}
-                        </button>
+                        {data.config.interactionsEndpointUrl && (
+                          <div className="space-y-1.5">
+                            <p className="text-xs text-zinc-400 leading-relaxed">
+                              2. Em{' '}
+                              <strong className="text-zinc-200">
+                                General Information → Interactions Endpoint URL
+                              </strong>{' '}
+                              (para botões, tickets e comandos no Cloudflare):
+                            </p>
+                            <div className="p-3 rounded-lg bg-zinc-950 border border-zinc-800 flex items-center justify-between gap-2">
+                              <code className="font-mono text-xs text-zinc-200 break-all">
+                                {data.config.interactionsEndpointUrl}
+                              </code>
+                              <button
+                                type="button"
+                                onClick={() => copyText(data.config.interactionsEndpointUrl!)}
+                                className="p-1.5 rounded-md border border-zinc-800 hover:bg-zinc-800 text-zinc-300 shrink-0 cursor-pointer"
+                              >
+                                {copiedCode === data.config.interactionsEndpointUrl ? (
+                                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                                ) : (
+                                  <Copy className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     </div>
 
                     <div className="rounded-xl border border-zinc-800 bg-[#111114] p-6 space-y-3 text-xs text-zinc-400 leading-relaxed">
                       <div className="flex items-center gap-2 text-zinc-200 font-semibold text-sm">
                         <ShieldAlert className="w-4 h-4 text-red-400" />
-                        <span>Permissões do Bot no Discord &amp; Render</span>
+                        <span>Permissões do Bot no Discord &amp; Cloudflare</span>
                       </div>
                       <p>
-                        1. No Discord Developer Portal, ative a intent{' '}
+                        1. No Discord Developer Portal, ative{' '}
                         <strong className="text-zinc-200">Server Members Intent</strong> para
                         detectar administradores, entradas e criadores de convite.
                       </p>
                       <p>
                         2. Dê ao cargo do bot as permissões{' '}
                         <strong className="text-zinc-200">Criar Convite</strong>,{' '}
-                        <strong className="text-zinc-200">Gerenciar Servidor</strong> e{' '}
+                        <strong className="text-zinc-200">Gerenciar Servidor</strong>,{' '}
+                        <strong className="text-zinc-200">Gerenciar Canais</strong>,{' '}
+                        <strong className="text-zinc-200">Gerenciar Emojis</strong> e{' '}
                         <strong className="text-zinc-200">Banir Membros</strong>.
                       </p>
                       <p>
-                        3. No <strong className="text-zinc-200">Render</strong>, o projeto já inclui{' '}
-                        <code className="font-mono text-zinc-300">render.yaml</code> apenas com as
-                        credenciais do bot e detecta a URL pública automaticamente.
+                        3. No <strong className="text-zinc-200">Cloudflare Workers</strong>, todo o
+                        sistema (site, banco SQLite, upload de fotos e API do bot) roda nativamente
+                        via <code className="font-mono text-zinc-300">wrangler.jsonc</code>.
                       </p>
                     </div>
                   </div>

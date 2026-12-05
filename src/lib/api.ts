@@ -17,7 +17,7 @@ export async function parseApiJson<T>(res: Response): Promise<T> {
     trimmed.startsWith('<')
   ) {
     throw new Error(
-      'Este domínio retornou HTML em vez da API JSON. Conecte o Cloudflare Worker (RENDER_BACKEND_URL) ao seu Web Service do Render ou configure VITE_API_URL.',
+      'Resposta HTML inesperada na rota da API. Faça um novo deploy do Worker no Cloudflare para ativar o roteamento de API.',
     );
   }
 
@@ -28,9 +28,7 @@ export async function parseApiJson<T>(res: Response): Promise<T> {
   try {
     return JSON.parse(trimmed) as T;
   } catch {
-    throw new Error(
-      `Resposta inválida da API (HTTP ${res.status}). Verifique se o servidor Node no Render está rodando.`,
-    );
+    throw new Error(`Resposta inválida da API (HTTP ${res.status}).`);
   }
 }
 

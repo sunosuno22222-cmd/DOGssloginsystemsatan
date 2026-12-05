@@ -128,6 +128,8 @@ export interface AdminOverviewData {
     logChannelId: string;
     accessPanelChannelId: string;
     oauthCallbackUrl: string;
+    interactionsEndpointUrl?: string;
+    runtimeMode?: 'cloudflare' | 'node';
     envOverrides: {
       botToken: boolean;
       clientId: boolean;
