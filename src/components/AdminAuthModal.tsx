@@ -112,14 +112,9 @@ export function AdminAuthModal({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <label htmlFor="admin-key-input" className="font-medium text-zinc-300">
-                Chave ADM
-              </label>
-              <span className="text-[11px] font-mono text-zinc-500">
-                Padrão: laladulol123A@
-              </span>
-            </div>
+            <label htmlFor="admin-key-input" className="block text-xs font-medium text-zinc-300">
+              Chave ADM
+            </label>
             <div className="relative">
               <Lock className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
@@ -128,7 +123,7 @@ export function AdminAuthModal({
                 autoFocus
                 value={passkey}
                 onChange={(e) => setPasskey(e.target.value)}
-                placeholder="laladulol123A@"
+                placeholder="••••••••••••"
                 className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-zinc-950 border border-zinc-800 focus:border-red-500 focus:outline-none font-mono text-sm text-zinc-100 placeholder:text-zinc-600"
               />
             </div>

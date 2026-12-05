@@ -649,7 +649,7 @@ export function AdminDashboard({
               <div className="h-10 rounded-lg bg-zinc-900 animate-pulse" />
               <div className="h-10 rounded-lg bg-zinc-900 animate-pulse" />
             </div>
-          ) : data && data.guildSelectionRequired ? (
+          ) : tab !== 'bot' && data && data.guildSelectionRequired ? (
             <div className="max-w-2xl mx-auto rounded-xl border border-zinc-800 bg-[#111114] p-6 sm:p-8 space-y-6">
               <div className="flex items-start gap-3">
                 <div className="w-10 h-10 rounded-lg bg-red-950/50 border border-red-900/60 flex items-center justify-center shrink-0">
