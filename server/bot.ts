@@ -121,7 +121,7 @@ export async function sendServerLog(params: {
     const ch = await activeClient.channels.fetch(cfg.logChannelId).catch(() => null);
     if (!ch || !ch.isTextBased() || !('send' in ch)) return;
     const embed = new EmbedBuilder()
-      .setColor(params.color ?? 0xdc2626)
+      .setColor(params.color ?? 0x2b2d31)
       .setTitle(params.title)
       .setDescription(params.description)
       .setTimestamp();
@@ -165,7 +165,7 @@ export async function publishAccessPanel(
     : '';
 
   const embed = new EmbedBuilder()
-    .setColor(0xdc2626)
+    .setColor(0x2b2d31)
     .setTitle('s4Tan — Pedir Acesso ao Servidor')
     .setDescription(
       `${caderno} **Como funciona o acesso**\n` +
@@ -664,7 +664,7 @@ export async function startOrRestartBot(): Promise<BotStateSnapshot> {
       await banUsersForLeak(member.guild, toBan, session, reason);
       void sendServerLog({
         title: 'Anti-Leak Acionado',
-        color: 0x991b1b,
+        color: 0x2b2d31,
         description: `Contas banidas por vazamento do convite \`${matchedCode}\` (${session.keyCode}).`,
       });
       return;
@@ -681,7 +681,7 @@ export async function startOrRestartBot(): Promise<BotStateSnapshot> {
     );
     void sendServerLog({
       title: isVip ? 'Membro VIP Entrou no Servidor' : 'Membro Entrou no Servidor',
-      color: 0x10b981,
+      color: 0x2b2d31,
       description: `<@${member.id}> (**${member.user.tag}**) entrou usando o código \`${session.keyCode}\`. O convite \`${matchedCode}\` foi excluído.`,
     });
   });
@@ -715,7 +715,7 @@ export async function startOrRestartBot(): Promise<BotStateSnapshot> {
           });
 
           const embed = new EmbedBuilder()
-            .setColor(0xdc2626)
+            .setColor(0x2b2d31)
             .setTitle(`Chave ${tier === 'vip' ? 'VIP' : 'Normal'} s4Tan Gerada`)
             .setDescription(
               `Envie esta chave para o candidato colar no site **s4Tan login**:\n\`\`\`\n${created.code}\n\`\`\``,
@@ -735,7 +735,7 @@ export async function startOrRestartBot(): Promise<BotStateSnapshot> {
           await interaction.reply({ embeds: [embed], ephemeral: true });
           void sendServerLog({
             title: 'Código Gerado (/gerar-key)',
-            color: 0xf59e0b,
+            color: 0x2b2d31,
             description: `Código \`${created.code}\` (**${tier.toUpperCase()}**) gerado por <@${interaction.user.id}>.`,
           });
           return;
@@ -835,7 +835,7 @@ export async function startOrRestartBot(): Promise<BotStateSnapshot> {
         const caderno = formatCustomEmoji(emojis.caderno, '•');
 
         const embed = new EmbedBuilder()
-          .setColor(0xdc2626)
+          .setColor(0x2b2d31)
           .setTitle('Qual tipo de membro você deseja?')
           .setDescription(
             `${caderno} Olá <@${interaction.user.id}>! Selecione abaixo uma das duas opções para gerar o seu código de acesso:\n\n` +
@@ -950,7 +950,7 @@ export async function startOrRestartBot(): Promise<BotStateSnapshot> {
 
         void sendServerLog({
           title: 'Código de Acesso Gerado (Ticket)',
-          color: tier === 'vip' ? 0xf59e0b : 0x3b82f6,
+          color: 0x2b2d31,
           description: `<@${interaction.user.id}> (**${interaction.user.username}**) gerou um código pelo ticket <#${interaction.channelId}>.`,
           fields: [
             { name: 'Código', value: `\`${created.code}\``, inline: true },
@@ -1182,7 +1182,7 @@ export async function startOrRestartBot(): Promise<BotStateSnapshot> {
           const dmResult = await sendApprovalDm(session.id);
           void sendServerLog({
             title: 'Código Aceito e Aprovado',
-            color: 0x10b981,
+            color: 0x2b2d31,
             description: `A solicitação do código \`${session.keyCode}\` foi **aceita** por <@${interaction.user.id}> (**${interaction.user.username}**).`,
             fields: [
               {
@@ -1226,7 +1226,7 @@ export async function startOrRestartBot(): Promise<BotStateSnapshot> {
 
           void sendServerLog({
             title: 'Solicitação Rejeitada',
-            color: 0xef4444,
+            color: 0x2b2d31,
             description: `O pedido do código \`${session.keyCode}\` foi rejeitado por <@${interaction.user.id}> (**${interaction.user.username}**).`,
           });
 
@@ -1279,7 +1279,7 @@ export async function sendApprovalDm(
     const proofSummary =
       session.tier === 'vip' ? '2 BW corte + 4 plaquinhas' : '1 BW + 4 plaquinhas';
     const embed = new EmbedBuilder()
-      .setColor(0xdc2626)
+      .setColor(0x2b2d31)
       .setTitle(session.tier === 'vip' ? 'Entrada VIP Aprovada — s4Tan' : 'Entrada Aprovada — s4Tan')
       .setDescription(
         `Sua verificação (${proofSummary}) foi aprovada pela administração.\n\nClique no botão **Pegar Link** abaixo para gerar seu convite único de entrada.\n\n**Aviso Anti-Leak:** O convite é excluído automaticamente após sua entrada. Se mais de uma pessoa entrar pelo link, todos os envolvidos são banidos.`,
@@ -1428,7 +1428,7 @@ export async function notifyAdminsNewPendingSession(sessionId: string): Promise<
       : 'Membro Normal (1 BW + 4 plaquinhas)';
 
   const embed = new EmbedBuilder()
-    .setColor(session.tier === 'vip' ? 0xf59e0b : 0xdc2626)
+    .setColor(0x2b2d31)
     .setTitle(
       session.tier === 'vip'
         ? 'Nova Solicitação VIP — s4Tan'

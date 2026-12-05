@@ -455,7 +455,7 @@ export async function publishAccessPanelRest(
   const siteLine = publicSiteUrl ? `\n\n${botao} **Site:** ${publicSiteUrl}` : '';
 
   const embed = {
-    color: 0xdc2626,
+    color: 0x2b2d31,
     title: 's4Tan — Pedir Acesso ao Servidor',
     description:
       `${caderno} **Como funciona o acesso**\n` +

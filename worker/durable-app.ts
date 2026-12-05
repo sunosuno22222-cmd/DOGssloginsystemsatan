@@ -633,7 +633,7 @@ export class S4TanDurableObject {
     const payload = {
       embeds: [
         {
-          color: session.tier === 'vip' ? 0xf59e0b : 0xdc2626,
+          color: 0x2b2d31,
           title:
             session.tier === 'vip'
               ? 'Nova Solicitação VIP — s4Tan'
@@ -714,7 +714,7 @@ export class S4TanDurableObject {
     const res = await sendDmRest(cfg.botToken, session.discordUserId, {
       embeds: [
         {
-          color: 0xdc2626,
+          color: 0x2b2d31,
           title:
             session.tier === 'vip' ? 'Entrada VIP Aprovada — s4Tan' : 'Entrada Aprovada — s4Tan',
           description:
@@ -901,7 +901,7 @@ export class S4TanDurableObject {
         );
         await sendServerLogRest(cfg.botToken, cfg.logChannelId, {
           title: 'Anti-Leak Acionado',
-          color: 0x991b1b,
+          color: 0x2b2d31,
           description: `Contas banidas por uso compartilhado/indevido do convite \`${code}\` (${s.keyCode}).`,
         });
       } else {
@@ -916,7 +916,7 @@ export class S4TanDurableObject {
         );
         await sendServerLogRest(cfg.botToken, cfg.logChannelId, {
           title: isVip ? 'Membro VIP Entrou no Servidor' : 'Membro Entrou no Servidor',
-          color: 0x10b981,
+          color: 0x2b2d31,
           description: `${s.discordUserId ? `<@${s.discordUserId}>` : 'Candidato'} entrou usando o código \`${s.keyCode}\`. O convite \`${code}\` foi excluído.`,
         });
       }
@@ -968,9 +968,11 @@ export class S4TanDurableObject {
   private async handleDiscordInteraction(
     interaction: Record<string, unknown>,
   ): Promise<void> {
-    const appId = String(interaction.application_id || '');
-    const interactionToken = String(interaction.token || '');
     const cfg = this.getEffectiveBotConfig();
+    const appId = String(
+      interaction.application_id || cfg.clientId || '1578796992849641492',
+    );
+    const interactionToken = String(interaction.token || '');
     const botToken = cfg.botToken;
 
     const editOriginal = async (body: Record<string, unknown>) => {
@@ -1029,7 +1031,7 @@ export class S4TanDurableObject {
           await editOriginal({
             embeds: [
               {
-                color: 0xdc2626,
+                color: 0x2b2d31,
                 title: `Chave ${tier === 'vip' ? 'VIP' : 'Normal'} s4Tan Gerada`,
                 description: `Envie esta chave para o candidato colar no site **s4Tan login**:\n\`\`\`\n${created.code}\n\`\`\``,
                 fields: [
@@ -1048,7 +1050,7 @@ export class S4TanDurableObject {
           });
           await sendServerLogRest(botToken, cfg.logChannelId, {
             title: 'Código Gerado (/gerar-key)',
-            color: 0xf59e0b,
+            color: 0x2b2d31,
             description: `Código \`${created.code}\` (**${tier.toUpperCase()}**) gerado por <@${userId}>.`,
           });
           return;
@@ -1176,7 +1178,7 @@ export class S4TanDurableObject {
             content: `<@${userId}>`,
             embeds: [
               {
-                color: 0xdc2626,
+                color: 0x2b2d31,
                 title: 'Qual tipo de membro você deseja?',
                 description:
                   `${caderno} Olá <@${userId}>! Selecione abaixo uma das duas opções para gerar o seu código de acesso:\n\n` +
