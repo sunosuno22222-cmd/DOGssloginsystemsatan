@@ -1,0 +1,6 @@
+{
+  "name": "s4Tan login",
+  "description": "Sistema avançado de acesso, verificação por provas (BW + 4 plaquinhas) e autenticação Discord para o servidor s4Tan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
