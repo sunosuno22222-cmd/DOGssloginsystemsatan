@@ -263,6 +263,12 @@ export function AdminDashboard({
         ok?: boolean;
         error?: string;
         bot?: { status: string; botTag: string | null; lastError: string | null };
+        syncResult?: {
+          interactionsOk: boolean;
+          interactionsError: string | null;
+          commandsOk: boolean;
+          commandsError: string | null;
+        } | null;
       }>('/api/admin/bot-config', {
         method: 'POST',
         headers: {
@@ -277,6 +283,7 @@ export function AdminDashboard({
           keyChannelId: keyChannelInput,
           logChannelId: logChannelInput,
           accessPanelChannelId: accessPanelChannelInput,
+          origin: window.location.origin,
         }),
       });
       if (res.status === 401) {
@@ -289,7 +296,19 @@ export function AdminDashboard({
       setBotTokenInput('');
       setClientSecretInput('');
       if (result.bot?.status === 'online') {
-        setNotice(`Configurações salvas! Bot conectado como ${result.bot.botTag}.`);
+        const extraWarnings = [
+          result.syncResult && !result.syncResult.interactionsOk
+            ? `Aviso Interactions URL: ${result.syncResult.interactionsError || 'configure manualmente no Portal'}`
+            : '',
+          result.syncResult && !result.syncResult.commandsOk
+            ? `Aviso comandos (/): ${result.syncResult.commandsError || 'verifique escopo applications.commands'}`
+            : '',
+        ].filter(Boolean);
+        setNotice(
+          `Configurações salvas! Bot conectado como ${result.bot.botTag}.${
+            extraWarnings.length ? ` (${extraWarnings.join(' · ')})` : ' Endpoint e comandos sincronizados!'
+          }`,
+        );
       } else if (result.bot?.lastError) {
         setNotice(`Configurações salvas, mas o bot retornou erro: ${result.bot.lastError}`);
       } else {
@@ -429,9 +448,19 @@ export function AdminDashboard({
       const { res, data: result } = await apiFetchJson<{
         error?: string;
         bot?: { status: string; botTag: string | null; lastError: string | null };
+        syncResult?: {
+          interactionsOk: boolean;
+          interactionsError: string | null;
+          commandsOk: boolean;
+          commandsError: string | null;
+        } | null;
       }>('/api/admin/bot-reconnect', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${adminToken}` },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ origin: window.location.origin }),
       });
       if (res.status === 401) {
         onSessionExpired();
@@ -441,7 +470,19 @@ export function AdminDashboard({
         throw new Error(result.error || 'Falha ao reconectar bot.');
       }
       if (result.bot?.status === 'online') {
-        setNotice(`Bot reconectado: ${result.bot.botTag}`);
+        const extraWarnings = [
+          result.syncResult && !result.syncResult.interactionsOk
+            ? `Endpoint de interações: ${result.syncResult.interactionsError || 'cole manualmente no Discord Developer Portal'}`
+            : '',
+          result.syncResult && !result.syncResult.commandsOk
+            ? `Comandos: ${result.syncResult.commandsError || 'erro ao registrar'}`
+            : '',
+        ].filter(Boolean);
+        setNotice(
+          `Bot reconectado: ${result.bot.botTag}.${
+            extraWarnings.length ? ` (${extraWarnings.join(' · ')})` : ' Botões e comandos sincronizados!'
+          }`,
+        );
       } else {
         setError(result.bot?.lastError || 'Bot não configurado ou offline.');
       }
@@ -1636,14 +1677,27 @@ export function AdminDashboard({
                         </div>
 
                         {data.config.interactionsEndpointUrl && (
-                          <div className="space-y-1.5">
-                            <p className="text-xs text-zinc-400 leading-relaxed">
-                              2. Em{' '}
-                              <strong className="text-zinc-200">
-                                General Information → Interactions Endpoint URL
-                              </strong>{' '}
-                              (para botões, tickets e comandos no Cloudflare):
-                            </p>
+                          <div className="space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="text-xs text-zinc-400 leading-relaxed">
+                                2. Em{' '}
+                                <strong className="text-zinc-200">
+                                  General Information → Interactions Endpoint URL
+                                </strong>
+                                :
+                              </p>
+                              <span
+                                className={`text-[11px] font-mono ${
+                                  data.config.interactionsEndpointSynced
+                                    ? 'text-emerald-400'
+                                    : 'text-amber-400'
+                                }`}
+                              >
+                                {data.config.interactionsEndpointSynced
+                                  ? 'Ativo no Discord'
+                                  : 'Pendente no Discord'}
+                              </span>
+                            </div>
                             <div className="p-3 rounded-lg bg-zinc-950 border border-zinc-800 flex items-center justify-between gap-2">
                               <code className="font-mono text-xs text-zinc-200 break-all">
                                 {data.config.interactionsEndpointUrl}
@@ -1660,6 +1714,15 @@ export function AdminDashboard({
                                 )}
                               </button>
                             </div>
+                            {!data.config.interactionsEndpointSynced && data.bot.status === 'online' && (
+                              <p className="text-[11px] text-amber-300/90 leading-relaxed">
+                                {data.config.discordInteractionsUrl
+                                  ? `URL atual no Discord: ${data.config.discordInteractionsUrl}. `
+                                  : 'O Discord ainda não tem a Interactions Endpoint URL salva. '}
+                                Clique em <strong>Reconectar Bot</strong> para sincronizar ou cole a URL acima manualmente em{' '}
+                                <strong className="text-zinc-200">General Information → Interactions Endpoint URL</strong> no Discord Developer Portal.
+                              </p>
+                            )}
                           </div>
                         )}
                       </div>

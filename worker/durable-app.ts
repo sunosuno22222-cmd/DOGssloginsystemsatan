@@ -29,6 +29,7 @@ import {
   sendChannelMessageRest,
   sendDmRest,
   sendServerLogRest,
+  syncInteractionsEndpointRest,
 } from './discord-rest.ts';
 import type {
   AccessKeyRecord,
@@ -228,6 +229,7 @@ export class S4TanDurableObject {
     botUserId: string | null;
     applicationId: string | null;
     verifyKey: string | null;
+    interactionsEndpointUrl: string | null;
     lastError: string | null;
   } | null = null;
 
@@ -471,6 +473,7 @@ export class S4TanDurableObject {
     guildName: string | null;
     guildId: string | null;
     verifyKey: string | null;
+    interactionsEndpointUrl: string | null;
     lastError: string | null;
   }> {
     const cfg = this.getEffectiveBotConfig();
@@ -483,6 +486,7 @@ export class S4TanDurableObject {
         guildName: null,
         guildId: null,
         verifyKey: cfg.publicKey || null,
+        interactionsEndpointUrl: null,
         lastError: null,
       };
     }
@@ -508,6 +512,7 @@ export class S4TanDurableObject {
         guildName: selected?.name || null,
         guildId: selected ? selected.id : cfg.guildId || null,
         verifyKey: cfg.publicKey || this.cachedBotMeta.verifyKey,
+        interactionsEndpointUrl: this.cachedBotMeta.interactionsEndpointUrl,
         lastError: this.cachedBotMeta.lastError,
       };
     }
@@ -522,6 +527,7 @@ export class S4TanDurableObject {
         botUserId: null,
         applicationId: null,
         verifyKey: null,
+        interactionsEndpointUrl: null,
         lastError: identity.error,
       };
       return {
@@ -532,16 +538,23 @@ export class S4TanDurableObject {
         guildName: null,
         guildId: null,
         verifyKey: cfg.publicKey || null,
+        interactionsEndpointUrl: null,
         lastError: identity.error,
       };
     }
 
-    if (identity.verifyKey) {
-      const db = this.getDb();
-      if (db.botConfig.publicKey !== identity.verifyKey) {
-        db.botConfig.publicKey = identity.verifyKey;
-        this.saveDb(db);
-      }
+    const db = this.getDb();
+    let dbDirty = false;
+    if (identity.verifyKey && db.botConfig.publicKey !== identity.verifyKey) {
+      db.botConfig.publicKey = identity.verifyKey;
+      dbDirty = true;
+    }
+    if (identity.botUserId && db.botConfig.botUserId !== identity.botUserId) {
+      db.botConfig.botUserId = identity.botUserId;
+      dbDirty = true;
+    }
+    if (dbDirty) {
+      this.saveDb(db);
     }
 
     this.cachedBotMeta = {
@@ -552,6 +565,7 @@ export class S4TanDurableObject {
       botUserId: identity.botUserId,
       applicationId: identity.applicationId,
       verifyKey: identity.verifyKey,
+      interactionsEndpointUrl: identity.interactionsEndpointUrl,
       lastError: null,
     };
 
@@ -566,7 +580,61 @@ export class S4TanDurableObject {
       guildName: selected?.name || null,
       guildId: selected ? selected.id : cfg.guildId || null,
       verifyKey: cfg.publicKey || identity.verifyKey,
+      interactionsEndpointUrl: identity.interactionsEndpointUrl,
       lastError: null,
+    };
+  }
+
+  private async syncBotInteractionsAndCommands(
+    publicSiteUrl: string,
+    botToken: string,
+    appId: string,
+    guildId: string,
+    currentDiscordUrl: string | null,
+  ): Promise<{
+    interactionsOk: boolean;
+    interactionsError: string | null;
+    commandsOk: boolean;
+    commandsError: string | null;
+  }> {
+    const cleanOrigin = (publicSiteUrl || DEFAULT_CLOUDFLARE_ORIGIN).replace(/\/+$/, '');
+    const expectedInteractionsUrl = `${cleanOrigin}/api/discord/interactions`;
+
+    let interactionsOk = true;
+    let interactionsError: string | null = null;
+    if (currentDiscordUrl !== expectedInteractionsUrl) {
+      const syncRes = await syncInteractionsEndpointRest(botToken, expectedInteractionsUrl);
+      interactionsOk = syncRes.ok;
+      interactionsError = syncRes.error || null;
+      if (syncRes.ok) {
+        this.appendLog(
+          'bot_status',
+          `Interactions Endpoint URL sincronizada automaticamente no Discord: ${expectedInteractionsUrl}`,
+          'Bot',
+        );
+      } else {
+        this.appendLog(
+          'bot_status',
+          `Aviso ao sincronizar Interactions Endpoint URL no Discord: ${interactionsError}`,
+          'Bot',
+        );
+      }
+    }
+
+    const cmdRes = await registerSlashCommandsRest(botToken, appId, guildId);
+    if (!cmdRes.ok) {
+      this.appendLog(
+        'bot_status',
+        `Aviso ao registrar comandos slash (/gerar-key, /status-s4tan): ${cmdRes.error || 'erro desconhecido'}`,
+        'Bot',
+      );
+    }
+
+    return {
+      interactionsOk,
+      interactionsError,
+      commandsOk: cmdRes.ok,
+      commandsError: cmdRes.error || null,
     };
   }
 
@@ -977,11 +1045,22 @@ export class S4TanDurableObject {
 
     const editOriginal = async (body: Record<string, unknown>) => {
       if (!appId || !interactionToken) return;
-      await fetch(`https://discord.com/api/v10/webhooks/${appId}/${interactionToken}/messages/@original`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
+      const res = await fetch(
+        `https://discord.com/api/v10/webhooks/${appId}/${interactionToken}/messages/@original`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        },
+      );
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => '');
+        this.appendLog(
+          'bot_status',
+          `Falha ao responder interação Discord (HTTP ${res.status}): ${errBody.slice(0, 180)}`,
+          'Bot',
+        );
+      }
     };
 
     try {
@@ -1007,9 +1086,9 @@ export class S4TanDurableObject {
           options?: Array<{ name: string; value: string }>;
         };
         if (data.name === 'gerar-key') {
-          const canManage = Boolean(
-            member?.permissions && (BigInt(member.permissions) & 32n) === 32n,
-          );
+          const canManage =
+            isInteractionAdmin ||
+            Boolean(member?.permissions && (BigInt(member.permissions) & 32n) === 32n);
           if (cfg.keyChannelId && channelId !== cfg.keyChannelId && !canManage) {
             await editOriginal({
               content: `Este comando só pode ser usado no canal configurado: <#${cfg.keyChannelId}>.`,
@@ -1097,7 +1176,11 @@ export class S4TanDurableObject {
             this.saveDb(db);
           }
 
-          const snap = await this.getBotSnapshot(false);
+          let botUserId = db.botConfig.botUserId || '';
+          if (!botUserId) {
+            const snap = await this.getBotSnapshot(false);
+            botUserId = snap.botUserId || '';
+          }
           const chInfo = await discordRest<{ parent_id?: string | null }>(
             botToken,
             `/channels/${channelId}`,
@@ -1113,8 +1196,8 @@ export class S4TanDurableObject {
             { id: guildId, type: 0, deny: '1024' }, // @everyone deny VIEW_CHANNEL
             { id: userId, type: 1, allow: '68608' }, // user VIEW_CHANNEL + SEND_MESSAGES + READ_MESSAGE_HISTORY
           ];
-          if (snap.botUserId) {
-            overwrites.push({ id: snap.botUserId, type: 1, allow: '84992' }); // VIEW + SEND + MANAGE_CHANNELS + EMBED_LINKS
+          if (botUserId) {
+            overwrites.push({ id: botUserId, type: 1, allow: '84992' }); // VIEW + SEND + MANAGE_CHANNELS + EMBED_LINKS
           }
 
           const createdCh = await discordRest<{ id: string }>(
@@ -1174,7 +1257,7 @@ export class S4TanDurableObject {
             style: 2,
           };
 
-          await sendChannelMessageRest(botToken, createdCh.data.id, {
+          const panelSendRes = await sendChannelMessageRest(botToken, createdCh.data.id, {
             content: `<@${userId}>`,
             embeds: [
               {
@@ -1193,6 +1276,13 @@ export class S4TanDurableObject {
             ],
             components: [{ type: 1, components: [normalBtn, vipBtn, closeBtn] }],
           });
+
+          if (!panelSendRes.ok) {
+            await editOriginal({
+              content: `Ticket <#${createdCh.data.id}> criado, mas o bot falhou ao enviar mensagem nele (${panelSendRes.errorText || 'verifique permissões de Enviar Mensagens / Inserir Links'}).`,
+            });
+            return;
+          }
 
           await editOriginal({
             content: `Ticket criado! Acesse <#${createdCh.data.id}> para escolher seu tipo de membro.`,
@@ -1268,7 +1358,7 @@ export class S4TanDurableObject {
 
           await sendServerLogRest(botToken, cfg.logChannelId, {
             title: 'Código de Acesso Gerado (Ticket)',
-            color: tier === 'vip' ? 0xf59e0b : 0x3b82f6,
+            color: 0x2b2d31,
             description: `<@${userId}> (**${username}**) gerou um código pelo ticket <#${channelId}>.`,
             fields: [
               { name: 'Código', value: `\`${created.code}\``, inline: true },
@@ -1506,7 +1596,7 @@ export class S4TanDurableObject {
             const dmResult = await this.sendApprovalDm(session.id);
             await sendServerLogRest(botToken, cfg.logChannelId, {
               title: 'Código Aceito e Aprovado',
-              color: 0x10b981,
+              color: 0x2b2d31,
               description: `A solicitação do código \`${session.keyCode}\` foi **aceita** por <@${userId}> (**${username}**).`,
               fields: [
                 {
@@ -1560,7 +1650,7 @@ export class S4TanDurableObject {
             }
             await sendServerLogRest(botToken, cfg.logChannelId, {
               title: 'Solicitação Rejeitada',
-              color: 0xef4444,
+              color: 0x2b2d31,
               description: `O pedido do código \`${session.keyCode}\` foi rejeitado por <@${userId}> (**${username}**).`,
             });
             await editOriginal({ content: `Solicitação ${session.keyCode} rejeitada.` });
@@ -1623,8 +1713,11 @@ export class S4TanDurableObject {
         return json({ error: 'Missing Discord signature headers' }, 401);
       }
 
-      const snap = await this.getBotSnapshot(false);
-      const publicKey = snap.verifyKey || this.getEffectiveBotConfig().publicKey || '';
+      let publicKey = this.getEffectiveBotConfig().publicKey || '';
+      if (!publicKey) {
+        const snap = await this.getBotSnapshot(false);
+        publicKey = snap.verifyKey || '';
+      }
       if (!publicKey) {
         return json({ error: 'Discord Public Key não configurada.' }, 401);
       }
@@ -2108,7 +2201,7 @@ function escapeHtml(text: string): string {
       const cfg = this.getEffectiveBotConfig();
       await sendServerLogRest(cfg.botToken, cfg.logChannelId, {
         title: 'Código Gerado pelo Site',
-        color: 0xf59e0b,
+        color: 0x2b2d31,
         description: `Código \`${created.code}\` (**NORMAL**) gerado pelo site por <@${verified.discordUserId}> (**${verified.discordUsername}**).`,
       });
 
@@ -2561,6 +2654,10 @@ function escapeHtml(text: string): string {
             accessPanelChannelId: cfg.accessPanelChannelId,
             oauthCallbackUrl: callbackUrl,
             interactionsEndpointUrl: `${publicSiteUrl}/api/discord/interactions`,
+            discordInteractionsUrl: botSnap.interactionsEndpointUrl,
+            interactionsEndpointSynced:
+              botSnap.status === 'online' &&
+              botSnap.interactionsEndpointUrl === `${publicSiteUrl}/api/discord/interactions`,
             runtimeMode: 'cloudflare',
             envOverrides: {
               botToken: Boolean(this.env.DISCORD_BOT_TOKEN || this.env.BOT_TOKEN),
@@ -2612,9 +2709,19 @@ function escapeHtml(text: string): string {
         this.saveDb(db);
 
         const botSnap = await this.getBotSnapshot(true);
-        const appId = cfg.clientId || botSnap.applicationId || '';
-        if (cfg.botToken && appId) {
-          await registerSlashCommandsRest(cfg.botToken, appId, guildId).catch(() => null);
+        const appId = botSnap.applicationId || cfg.clientId || '';
+        const publicSiteUrl = getAllowedCallbackUrl(undefined, request).replace(
+          /\/auth\/callback$/,
+          '',
+        );
+        if (cfg.botToken && appId && botSnap.status === 'online') {
+          await this.syncBotInteractionsAndCommands(
+            publicSiteUrl,
+            cfg.botToken,
+            appId,
+            guildId,
+            botSnap.interactionsEndpointUrl,
+          ).catch(() => null);
         }
         const [admins, channels] = cfg.botToken
           ? await Promise.all([
@@ -2690,7 +2797,7 @@ function escapeHtml(text: string): string {
         const cfg = this.getEffectiveBotConfig();
         await sendServerLogRest(cfg.botToken, cfg.logChannelId, {
           title: 'Código(s) Gerado(s) pelo Painel ADM',
-          color: tier === 'vip' ? 0xf59e0b : 0x3b82f6,
+          color: 0x2b2d31,
           description: `Códigos criados no painel: ${created.map((c) => `\`${c.code}\``).join(', ')} (**${tier.toUpperCase()}**).`,
         });
 
@@ -2749,7 +2856,7 @@ function escapeHtml(text: string): string {
           const cfg = this.getEffectiveBotConfig();
           await sendServerLogRest(cfg.botToken, cfg.logChannelId, {
             title: 'Código Aceito e Aprovado (Painel Web)',
-            color: 0x10b981,
+            color: 0x2b2d31,
             description: `O código \`${session.keyCode}\` (**${session.tier.toUpperCase()}**) de <@${session.discordUserId}> (**${session.discordUsername || session.discordUserId}**) foi **aceito** pela administração.`,
           });
 
@@ -2784,7 +2891,7 @@ function escapeHtml(text: string): string {
           const cfg = this.getEffectiveBotConfig();
           await sendServerLogRest(cfg.botToken, cfg.logChannelId, {
             title: 'Código Rejeitado (Painel Web)',
-            color: 0xef4444,
+            color: 0x2b2d31,
             description: `O pedido do código \`${session.keyCode}\` foi rejeitado. Motivo: ${reason}`,
           });
           return json({ ok: true });
@@ -2830,16 +2937,29 @@ function escapeHtml(text: string): string {
           db.botConfig.accessPanelChannelId = body.accessPanelChannelId.trim();
         }
 
-        // Auto-discover Application ID and Public Key directly from Discord REST
+        const requestedOrigin = typeof body.origin === 'string' ? body.origin : undefined;
+        const publicSiteUrl = getAllowedCallbackUrl(requestedOrigin, request).replace(
+          /\/auth\/callback$/,
+          '',
+        );
+        db.botConfig.publicSiteUrl = publicSiteUrl;
+
+        // Auto-discover Application ID, Bot User ID and Public Key directly from Discord REST
         if (db.botConfig.botToken) {
           try {
             const identity = await fetchBotIdentityAndVerifyKey(db.botConfig.botToken);
             if (identity.ok) {
-              if (!db.botConfig.clientId && identity.applicationId) {
+              if (
+                identity.applicationId &&
+                (!db.botConfig.clientId || db.botConfig.clientId === DEFAULT_CLIENT_ID)
+              ) {
                 db.botConfig.clientId = identity.applicationId;
               }
-              if (!db.botConfig.publicKey && identity.verifyKey) {
+              if (identity.verifyKey) {
                 db.botConfig.publicKey = identity.verifyKey;
+              }
+              if (identity.botUserId) {
+                db.botConfig.botUserId = identity.botUserId;
               }
             }
           } catch {
@@ -2850,25 +2970,69 @@ function escapeHtml(text: string): string {
           db.botConfig.clientId = DEFAULT_CLIENT_ID;
         }
 
+        // Save BEFORE syncing Interactions Endpoint URL so PING signature verification succeeds immediately
         this.saveDb(db);
         this.appendLog('bot_status', 'Configurações do bot e canais salvas no banco (SQLite).', 'Admin');
+
         const bot = await this.getBotSnapshot(true);
         const cfg = this.getEffectiveBotConfig();
-        const appId = cfg.clientId || bot.applicationId || '';
+        const appId = bot.applicationId || cfg.clientId || '';
+        let syncResult: {
+          interactionsOk: boolean;
+          interactionsError: string | null;
+          commandsOk: boolean;
+          commandsError: string | null;
+        } | null = null;
+
         if (cfg.botToken && appId && bot.status === 'online') {
-          await registerSlashCommandsRest(cfg.botToken, appId, cfg.guildId).catch(() => null);
+          syncResult = await this.syncBotInteractionsAndCommands(
+            publicSiteUrl,
+            cfg.botToken,
+            appId,
+            cfg.guildId,
+            bot.interactionsEndpointUrl,
+          );
+          if (syncResult.interactionsOk) {
+            await this.getBotSnapshot(true);
+          }
         }
-        return json({ ok: true, bot });
+
+        return json({ ok: true, bot, syncResult });
       }
 
       if (pathname === '/api/admin/bot-reconnect' && method === 'POST') {
+        const body = (await request.json().catch(() => ({}))) as { origin?: string };
+        const publicSiteUrl = getAllowedCallbackUrl(body.origin, request).replace(
+          /\/auth\/callback$/,
+          '',
+        );
+        const db = this.getDb();
+        db.botConfig.publicSiteUrl = publicSiteUrl;
+        this.saveDb(db);
+
         const bot = await this.getBotSnapshot(true);
         const cfg = this.getEffectiveBotConfig();
-        const appId = cfg.clientId || bot.applicationId || '';
+        const appId = bot.applicationId || cfg.clientId || '';
+        let syncResult: {
+          interactionsOk: boolean;
+          interactionsError: string | null;
+          commandsOk: boolean;
+          commandsError: string | null;
+        } | null = null;
+
         if (cfg.botToken && appId && bot.status === 'online') {
-          await registerSlashCommandsRest(cfg.botToken, appId, cfg.guildId).catch(() => null);
+          syncResult = await this.syncBotInteractionsAndCommands(
+            publicSiteUrl,
+            cfg.botToken,
+            appId,
+            cfg.guildId,
+            bot.interactionsEndpointUrl,
+          );
+          if (syncResult.interactionsOk) {
+            await this.getBotSnapshot(true);
+          }
         }
-        return json({ ok: true, bot });
+        return json({ ok: true, bot, syncResult });
       }
     }
 

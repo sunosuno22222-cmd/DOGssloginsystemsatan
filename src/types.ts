@@ -129,6 +129,8 @@ export interface AdminOverviewData {
     accessPanelChannelId: string;
     oauthCallbackUrl: string;
     interactionsEndpointUrl?: string;
+    discordInteractionsUrl?: string | null;
+    interactionsEndpointSynced?: boolean;
     runtimeMode?: 'cloudflare' | 'node';
     envOverrides: {
       botToken: boolean;

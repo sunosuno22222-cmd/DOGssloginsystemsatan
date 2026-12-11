@@ -583,7 +583,7 @@ async function startServer(): Promise<void> {
 
     void sendServerLog({
       title: 'Código Gerado pelo Site',
-      color: 0xf59e0b,
+      color: 0x2b2d31,
       description: `Código \`${created.code}\` (**NORMAL**) gerado pelo site por <@${verified.discordUserId}> (**${verified.discordUsername}**).`,
     });
 
@@ -1125,7 +1125,7 @@ async function startServer(): Promise<void> {
 
     void sendServerLog({
       title: 'Código(s) Gerado(s) pelo Painel ADM',
-      color: tier === 'vip' ? 0xf59e0b : 0x3b82f6,
+      color: 0x2b2d31,
       description: `Códigos criados no painel: ${created.map((c) => `\`${c.code}\``).join(', ')} (**${tier.toUpperCase()}**).`,
     });
 
@@ -1184,7 +1184,7 @@ async function startServer(): Promise<void> {
     const dmResult = await sendApprovalDm(session.id);
     void sendServerLog({
       title: 'Código Aceito e Aprovado (Painel Web)',
-      color: 0x10b981,
+      color: 0x2b2d31,
       description: `O código \`${session.keyCode}\` (**${session.tier.toUpperCase()}**) de <@${session.discordUserId}> (**${session.discordUsername || session.discordUserId}**) foi **aceito** pela administração.`,
     });
 
@@ -1232,7 +1232,7 @@ async function startServer(): Promise<void> {
     );
     void sendServerLog({
       title: 'Código Rejeitado (Painel Web)',
-      color: 0xef4444,
+      color: 0x2b2d31,
       description: `O pedido do código \`${session.keyCode}\` foi rejeitado. Motivo: ${reason}`,
     });
     res.json({ ok: true });

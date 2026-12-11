@@ -155,6 +155,7 @@ export interface BotConfigStored {
   clientId: string;
   clientSecret: string;
   publicKey?: string;
+  botUserId?: string;
   guildId: string;
   keyChannelId: string;
   logChannelId: string;

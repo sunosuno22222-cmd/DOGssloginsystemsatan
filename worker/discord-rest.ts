@@ -57,6 +57,7 @@ export async function fetchBotIdentityAndVerifyKey(botToken: string): Promise<{
   botTag: string | null;
   applicationId: string | null;
   verifyKey: string | null;
+  interactionsEndpointUrl: string | null;
   error: string | null;
 }> {
   const [meRes, appRes] = await Promise.all([
@@ -64,7 +65,10 @@ export async function fetchBotIdentityAndVerifyKey(botToken: string): Promise<{
       botToken,
       '/users/@me',
     ),
-    discordRest<{ id: string; verify_key?: string }>(botToken, '/applications/@me'),
+    discordRest<{ id: string; verify_key?: string; interactions_endpoint_url?: string | null }>(
+      botToken,
+      '/applications/@me',
+    ),
   ]);
 
   if (!meRes.ok || !meRes.data) {
@@ -74,6 +78,7 @@ export async function fetchBotIdentityAndVerifyKey(botToken: string): Promise<{
       botTag: null,
       applicationId: null,
       verifyKey: null,
+      interactionsEndpointUrl: null,
       error: meRes.errorText || 'Token do bot inválido.',
     };
   }
@@ -89,8 +94,32 @@ export async function fetchBotIdentityAndVerifyKey(botToken: string): Promise<{
     botTag: `${meRes.data.username}${discrim}`,
     applicationId: appRes.data?.id || meRes.data.id,
     verifyKey: appRes.data?.verify_key || null,
+    interactionsEndpointUrl: appRes.data?.interactions_endpoint_url || null,
     error: null,
   };
+}
+
+export async function syncInteractionsEndpointRest(
+  botToken: string,
+  interactionsEndpointUrl: string,
+): Promise<{ ok: boolean; alreadySynced?: boolean; error?: string }> {
+  if (!botToken || !interactionsEndpointUrl) {
+    return { ok: false, error: 'Bot Token ou URL de interações ausente.' };
+  }
+  const res = await discordRest<{ interactions_endpoint_url?: string | null }>(
+    botToken,
+    '/applications/@me',
+    {
+      method: 'PATCH',
+      body: JSON.stringify({
+        interactions_endpoint_url: interactionsEndpointUrl,
+      }),
+    },
+  );
+  if (!res.ok) {
+    return { ok: false, error: res.errorText || `Erro HTTP ${res.status}` };
+  }
+  return { ok: true };
 }
 
 export interface BotGuildSummary {
@@ -244,8 +273,10 @@ export async function registerSlashCommandsRest(
   botToken: string,
   applicationId: string,
   guildId: string,
-): Promise<void> {
-  if (!botToken || !applicationId) return;
+): Promise<{ ok: boolean; error?: string }> {
+  if (!botToken || !applicationId) {
+    return { ok: false, error: 'Application ID ou Bot Token ausente.' };
+  }
   const commands = [
     {
       name: 'gerar-key',
@@ -276,13 +307,28 @@ export async function registerSlashCommandsRest(
     },
   ];
 
-  const target = guildId
-    ? `/applications/${applicationId}/guilds/${guildId}/commands`
-    : `/applications/${applicationId}/commands`;
-  await discordRest(botToken, target, {
+  const globalRes = await discordRest(botToken, `/applications/${applicationId}/commands`, {
     method: 'PUT',
     body: JSON.stringify(commands),
   });
+
+  if (guildId) {
+    const guildRes = await discordRest(
+      botToken,
+      `/applications/${applicationId}/guilds/${guildId}/commands`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(commands),
+      },
+    );
+    if (!guildRes.ok) {
+      return { ok: false, error: guildRes.errorText || `Erro HTTP ${guildRes.status}` };
+    }
+  } else if (!globalRes.ok) {
+    return { ok: false, error: globalRes.errorText || `Erro HTTP ${globalRes.status}` };
+  }
+
+  return { ok: true };
 }
 
 export interface EmojiRef {
@@ -366,7 +412,7 @@ export async function sendServerLogRest(
       {
         title: params.title,
         description: params.description,
-        color: params.color ?? 0xdc2626,
+        color: params.color ?? 0x2b2d31,
         fields: params.fields,
         timestamp: new Date().toISOString(),
       },
